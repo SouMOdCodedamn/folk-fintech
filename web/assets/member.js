@@ -77,7 +77,7 @@ BD.member = async (root, api, opt = {}) => {
     else if ('fin' in t.dataset) opt.toFinance();
     else if ('add' in t.dataset) edit();
     else if (t.dataset.bill) view(bills.find(b => b.id === t.dataset.bill));
-    else if ('me' in t.dataset) sheet('Your details', html`${profileForm(me.profile)}<button class="btn" data-bye>Sign out</button>`, d => {
+    else if ('me' in t.dataset) sheet('Your details', html`${profileForm(me.profile)}${api.apk ? html`<a class="btn" href="${api.apk}">Get the Android app</a>` : ''}<button class="btn" data-bye>Sign out</button>`, d => {
       d.querySelector('form').addEventListener('submit', ev => { ev.preventDefault(); const v = val(ev.target); run(d, async () => { await saveProfile(v); me = await api.session(); d.close(); draw(); toast('Saved'); }); });
       d.querySelector('[data-bye]').addEventListener('click', () => run(d, async () => { await api.signOut(); d.close(); await start(); }));
     });

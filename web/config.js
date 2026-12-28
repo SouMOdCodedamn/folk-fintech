@@ -8,5 +8,5 @@ BD.config = {
     appId: '1:928233734931:web:0cf24aed4cdee073db50e6',
   },
   org: 'Folk Fintech',
-  apk: '', // filled in once the Android app has its first release
+  apk: 'https://soumodcodedamn.github.io/folk-fintech/folk-fintech.apk',
 };

@@ -17,7 +17,7 @@ self.addEventListener('fetch', e => {
     })());
   } else if (e.request.method === 'GET') {
     const key = url.origin + url.pathname; // sign-in codes in the address are never stored
-    if (key.endsWith('/version.json')) return;
+    if (key.endsWith('/version.json') || key.endsWith('.apk')) return;
     e.respondWith(fetch(new Request(e.request, { cache: 'no-cache' })).then(r => { if (r.ok && r.type === 'basic') { const c = r.clone(); e.waitUntil(caches.open(FILES).then(b => b.put(key, c))); } return r; })
       .catch(async () => (await caches.match(key, { cacheName: FILES })) || Response.error()));
   }
