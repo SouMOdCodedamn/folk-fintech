@@ -14,8 +14,9 @@ async def main():
                 u = route.request.url
                 if 'googleapis' in u: await route.fulfill(content_type='text/css', body="@font-face{font-family:'Anek Latin';font-weight:400 800;src:url(https://fonts.gstatic.com/a.woff2)}")
                 elif FONT: await route.fulfill(content_type='font/woff2', headers={'Access-Control-Allow-Origin': '*'}, body=FONT.read_bytes())
+                else: await route.abort()
             await c.route(re.compile('fonts'), fonts)
-            pg = await c.new_page(); pg.on('pageerror', lambda e: errs.append(str(e))); pg.on('console', lambda m: m.type == 'error' and errs.append(m.text))
+            pg = await c.new_page(); pg.on('pageerror', lambda e: errs.append(str(e))); pg.on('console', lambda m: m.type == 'error' and 'ERR_FAILED' not in m.text and errs.append(m.text))
             await pg.goto((R / 'preview/index.html').as_uri()); await pg.wait_for_selector('.steps'); return pg
         pg = await page(390); shot = lambda n: pg.screenshot(path=str(S / f'{n}.png'))
         F, M, D = pg.locator('#finance'), pg.locator('#member'), pg.locator('dialog.sheet')
