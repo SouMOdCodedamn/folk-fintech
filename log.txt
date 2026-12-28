@@ -1,0 +1,8 @@
+12-28 15:12:25.508   157   167 I keystore2: system/security/keystore2/src/boot_level_keys.rs:115 - In get_level_zero_key: security_level=r#SOFTWARE, deny_later_strategy=EarlyBootOnly
+12-28 15:12:46.178   340   349 I BTAudioProviderFactoryAIDL: getProviderCapabilities - SessionType=HEARING_AID_SOFTWARE_ENCODING_DATAPATH supports 1 codecs
+12-28 15:12:46.178  1016  1183 I bt_stack: [INFO:client_interface_aidl.cc(124)] FetchAudioProvider: BluetoothAudioHal SessionType=HEARING_AID_SOFTWARE_ENCODING_DATAPATH has 1 AudioCapabilities
+12-28 15:12:46.178   340   349 I BTAudioProviderFactoryAIDL: openProvider - SessionType=HEARING_AID_SOFTWARE_ENCODING_DATAPATH
+12-28 15:13:03.124  3440  3440 D TWALauncherActivity: Using URL from Manifest (https://soumodcodedamn.github.io/folk-fintech/?app=7).
+12-28 15:13:03.355  3440  3440 D TWAProviderPicker: Found TWA provider, finishing search: com.android.chrome
+12-28 15:13:04.336  3440  3440 D TWALauncherActivity: Using URL from Manifest (https://soumodcodedamn.github.io/folk-fintech/?app=7).
+12-28 15:13:04.337  3440  3440 D TWAProviderPicker: Found TWA provider, finishing search: com.android.chrome

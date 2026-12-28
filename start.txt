@@ -1,0 +1,7 @@
+Starting: Intent { cmp=io.github.soumodcodedamn.folkfintech/com.google.androidbrowserhelper.trusted.LauncherActivity }
+Status: ok
+LaunchState: COLD
+Activity: io.github.soumodcodedamn.folkfintech/com.google.androidbrowserhelper.trusted.LauncherActivity
+TotalTime: 3556
+WaitTime: 3572
+Complete
