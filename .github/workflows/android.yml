@@ -47,10 +47,12 @@ jobs:
           grep -q Success out/install.txt   # it must at least install on the virtual phone
           SIGN="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner"
           echo "$KEYSTORE_BASE64" | tr -d ' \r\n' | base64 -d > "$RUNNER_TEMP/key.jks"
-          "$SIGN" sign --ks "$RUNNER_TEMP/key.jks" --ks-key-alias folkfintech --ks-pass env:KEYSTORE_PASSWORD --out folk-fintech.apk out/folk-fintech-unsigned.apk
-          # Any other key would make a file that cannot install over the one people have
-          "$SIGN" verify --print-certs folk-fintech.apk | grep -q 313bf2b24c68a055eabb77ce610141227e2abc983a0297f72f648ab78bc40f71
+          "$SIGN" sign --ks "$RUNNER_TEMP/key.jks" --ks-pass env:KEYSTORE_PASSWORD --out folk-fintech.apk out/folk-fintech-unsigned.apk
           git pull -q --rebase origin main
+          # A different key from last time would make a file that cannot install over the one people have
+          key() { "$SIGN" verify --print-certs "$1" | grep -m1 'certificate SHA-256 digest' | awk '{print $NF}'; }
+          NEW=$(key folk-fintech.apk); echo "Signed with key $NEW"; [ -n "$NEW" ]
+          if [ -f web/folk-fintech.apk ] && [ "$(key web/folk-fintech.apk)" != "$NEW" ]; then echo "::error::This is not the key the published app was signed with. Nothing was released."; exit 1; fi
           mv folk-fintech.apk web/folk-fintech.apk && echo "$N" > web/android-version.txt
           git add web/folk-fintech.apk web/android-version.txt
           git -c user.name=build -c user.email=build@users.noreply.github.com commit -q -m "Android app 1.0.$N"

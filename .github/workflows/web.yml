@@ -14,6 +14,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/configure-pages@v6
       - run: rm web/assets/demo.js   # sample data is only for the preview
+      - run: "[ -f web/folk-fintech.apk ] || sed -i \"s#^  apk: .*#  apk: '',#\" web/config.js"   # no link until there is a file
       - run: echo "{\"v\":\"${{ github.sha }}\",\"apk\":$(cat web/android-version.txt)}" > web/version.json   # tells open apps that an update is ready
       - uses: actions/upload-pages-artifact@v5
         with: { path: web }

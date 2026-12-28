@@ -4,8 +4,8 @@
 (() => {
   const file = new URL('../version.json', document.currentScript.src).href; let mine, bar;
   const keep = { get: k => { try { return sessionStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { sessionStorage.setItem(k, v); } catch {} } };
-  // Which Android file is this running in? The app says so when it opens the site; the first one (2) did not.
-  const shell = new URLSearchParams(location.search).get('app') || (document.referrer.startsWith('android-app://io.github.soumodcodedamn.folkfintech') ? '2' : '');
+  // Which Android file is this running in? The app says so when it opens the site.
+  const shell = new URLSearchParams(location.search).get('app');
   if (shell) keep.set('shell', shell);
   function offer(text, button) {
     bar?.remove(); bar = document.createElement('div'); bar.className = 'update'; bar.setAttribute('role', 'status');
