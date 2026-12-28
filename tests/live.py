@@ -15,7 +15,7 @@ def serve(t): return subprocess.Popen(['python3', '-m', 'http.server', '8123', '
 async def main():
     t = pathlib.Path(tempfile.mkdtemp()); S = t / 'folk-fintech'; shutil.copytree(R / 'web', S); (S / 'version.json').write_text('{"v":"1"}')
     (S / 'config.js').write_text("BD.config={firebase:{apiKey:'demo',authDomain:'demo-folk.firebaseapp.com',projectId:'demo-folk',appId:'1'},emulator:true,org:'Folk Fintech',apk:'https://example.com/a.apk'};")
-    for f in (S / 'index.html', S / 'finance/index.html'): f.write_text(f.read_text().replace("connect-src 'self'", "connect-src 'self' http://127.0.0.1:9099 http://127.0.0.1:8080"))
+    for f in (S / 'index.html', S / 'finance/index.html'): f.write_text(f.read_text().replace("connect-src 'self'", "connect-src 'self' http://127.0.0.1:9099 http://127.0.0.1:8080").replace("frame-src", "frame-src http://127.0.0.1:9099"))
     if not EMU: shutil.copy(R / 'tests/fake-firebase.js', S / 'assets/vendor/firebase.js')
     srv = serve(t); await asyncio.sleep(1)
     async with async_playwright() as p:
