@@ -1,16 +1,19 @@
 #!/bin/bash
+# Installs the file members download, opens it, and shares a bill photo to it from another app. Keeps pictures and what the page received.
 set -x
 APP=io.github.soumodcodedamn.folkfintech; MAIN=$APP/com.google.androidbrowserhelper.trusted.LauncherActivity
+shot() { adb exec-out screencap -p > "out/$1.png"; adb shell dumpsys activity activities | grep -m1 topResumedActivity >> out/top.txt; }
 adb shell 'echo "chrome --disable-fre --no-default-browser-check --no-first-run" > /data/local/tmp/chrome-command-line'
 adb shell am set-debug-app --persistent com.android.chrome
 adb install -r web/folk-fintech.apk | tee out/install.txt
-sleep 15; adb shell pm verify-app-links --re-verify $APP; sleep 10; adb shell pm get-app-links $APP | tee out/links.txt
-adb shell am start -W -n $MAIN; sleep 30; adb exec-out screencap -p > out/1-open.png
-adb shell am force-stop com.android.chrome; adb shell am start -W -n $MAIN; sleep 15; adb exec-out screencap -p > out/2-again.png
-adb push web/assets/icons/icon-512.png /sdcard/Pictures/bill.png
-adb shell content call --method scan_volume --uri content://media --arg external_primary; sleep 5
-ID=$(adb shell content query --uri content://media/external/images/media --projection _id:_display_name | grep bill.png | sed -E 's/.*_id=([0-9]+).*/\1/' | head -1); echo "photo $ID" | tee out/photo.txt
+adb install -r tests/sender/app/build/outputs/apk/debug/app-debug.apk | tee -a out/install.txt
+adb shell am start -W -n $MAIN; sleep 30; shot 1-open
+adb shell input keyevent HOME; sleep 2; adb shell am start -W -n $MAIN; sleep 5; shot 2-back-from-home
 adb logcat -c
-adb shell am start -W -a android.intent.action.SEND -t image/png --eu android.intent.extra.STREAM content://media/external/images/media/$ID --grant-read-uri-permission -n $MAIN | tee out/share.txt
-sleep 20; adb exec-out screencap -p > out/3-shared.png
-adb logcat -d | grep -iE "TWA|TrustedWeb|OriginVerif|digital asset|share|Permission Denial|FATAL" | tail -40 > out/log.txt || true
+adb shell input keyevent HOME; sleep 2; adb shell am start -W -n test.sender/.Send; sleep 15; shot 3-shared-while-open
+python3 .github/page-check.py > out/page-open.txt 2>&1
+# Same again with everything closed first, as on most days
+adb shell am force-stop $APP; adb shell am force-stop com.android.chrome; sleep 2
+adb shell am start -W -n test.sender/.Send; sleep 20; shot 4-shared-when-closed
+python3 .github/page-check.py > out/page-closed.txt 2>&1
+adb logcat -d -b crash > out/crash.txt; adb logcat -d | grep -E "AndroidRuntime|TWA|SecurityException" | tail -60 > out/log.txt || true
