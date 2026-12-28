@@ -65,7 +65,7 @@ BD.demo = (s, side) => {
   const photos = async ps => Object.fromEntries(ps.map(p => [p, s.photos[p]]));
   return {
     demo: true, org: '', photos, photo: async p => s.photos[p],
-    session: async () => side === 'finance' ? { id: 'f', email: 'you@example.com', staff: true, staff_name: 'You' } : { id: s.me, email: 'meera@example.com', name: '', staff: false, profile: clone(s.members.find(m => m.id === s.me)) },
+    session: async () => side === 'finance' ? { id: 'f', email: 'you@example.com', name: 'You (finance)', staff: true, staff_name: 'You' } : { id: s.me, email: 'meera@example.com', name: '', staff: false, profile: clone(s.members.find(m => m.id === s.me)) },
     signIn: async () => {}, signOut: async () => stop('Sign-in is switched off in this preview.'),
     rpc: async (n, a) => clone(fn[n](a) ?? null),
     myBills: async () => clone(s.bills.filter(b => b.member_id === s.me).map(({ private: _, ...b }) => b)),

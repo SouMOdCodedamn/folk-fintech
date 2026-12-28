@@ -38,7 +38,7 @@ BD.finance = async (root, api, opt = {}) => {
       <nav class="tabs" aria-label="Sections"><div class="wrap">${TABS.map(([k, t]) =>
         html`<button data-tab="${k}" ${st.tab === k || (k === 'bills' && st.tab === 'vouchers') ? 'aria-current=page' : ''}>${t}${k === 'people' && waiting ? html`<span class="dot">${waiting}</span>` : ''}</button>`)}</div></nav>
       <main class="wrap">${{ work, income: moneyIn, reports, bills: allBills, vouchers: allVouchers, people }[st.tab]()}</main>
-      ${['work', 'bills'].includes(st.tab) ? html`<button class="btn go fab" data-add>A bill came in</button>` : st.tab === 'income' ? html`<button class="btn go fab" data-gain>Add money</button>` : ''}`;
+      ${['work', 'bills'].includes(st.tab) ? html`<div class="fabs"><button class="btn fab" data-ownbill>Add my bill</button><button class="btn go fab" data-add>A bill came in</button></div>` : st.tab === 'income' ? html`<button class="btn go fab" data-gain>Add money</button>` : ''}`;
     BD.fillThumbs(root, api);
   }
   const cats = () => html`<div class="chips" role="group" aria-label="Type">${[['', 'All'], ...Object.entries(CATS)].map(([k, t]) => html`<button data-cat="${k}" aria-pressed="${st.cat === k}">${t}</button>`)}</div>`;
@@ -177,8 +177,8 @@ BD.finance = async (root, api, opt = {}) => {
     sheet('Whose bill is this?', html`${file ? html`<div class="photo" style="min-height:0"><p style="padding:10px">Photo from WhatsApp is ready to attach</p></div>` : ''}
       ${r.length > 6 ? html`<input type="search" id="find" aria-label="Find a report" placeholder="Name, purpose or amount">` : ''}
       ${r.length ? html`<ul class="list" style="margin:0">${r.map(b => html`<li class="item" data-text="${(b.person_name + ' ' + b.purpose + ' ' + b.amount).toLowerCase()}"><button class="open" data-pick="${b.id}"><span class="t"><b>${b.person_name}</b><span>${b.purpose || catName(b)}</span>${trip(b) ? html`<span>${trip(b)}</span>` : ''}<span>${catName(b)}, ${day(b.bill_date)}</span></span><span class="amt">${money(b.amount)}</span></button></li>`)}</ul>` : html`<p class="soft">No report is waiting for a bill.</p>`}
-      <button class="btn" data-new>Not reported in the app, add it</button>`, d => {
-      d.addEventListener('click', e => { const t = e.target.closest('button'); if (!t) return; if (t.dataset.pick) { d.close(); view(get(t.dataset.pick), file); } else if ('new' in t.dataset) { d.close(); edit(null, file); } });
+      <div class="row wraps"><button class="btn" data-new>Not reported in the app, add it</button><button class="btn" data-self>It is my own bill</button></div>`, d => {
+      d.addEventListener('click', e => { const t = e.target.closest('button'); if (!t) return; if (t.dataset.pick) { d.close(); view(get(t.dataset.pick), file); } else if ('new' in t.dataset || 'self' in t.dataset) { d.close(); edit(null, file, 'self' in t.dataset); } });
       d.querySelector('#find')?.addEventListener('input', e => { const q = e.target.value.toLowerCase(); d.querySelectorAll('[data-text]').forEach(li => li.hidden = !li.dataset.text.includes(q)); });
     });
   }
@@ -186,7 +186,7 @@ BD.finance = async (root, api, opt = {}) => {
   function view(b, file) {
     const v = vouchers.find(x => x.id === b.private.voucher_id), m = members.find(x => x.id === b.member_id), dup = BD.twins(b, bills), open = ['new', 'fix'].includes(b.status), wait = open && !b.bill_via, tel = (m?.phone || '').replace(/\D/g, '');
     const what = (b.purpose || catName(b)) + ' (' + money(b.amount) + ')';
-    const wa = m && tel && !api.demo ? wait && b.status === 'new' ? 'Please send the bill for ' + what + '.' : { fix: 'Your report for ' + what + ' needs a fix: ' + b.message, rejected: 'Your report for ' + what + ' was not accepted: ' + b.message, paid: money(amt(b)) + ' for ' + (b.purpose || catName(b)) + ' has been paid back to you.' }[b.status] : '';
+    const wa = m && m.id !== me.id && tel && !api.demo ? wait && b.status === 'new' ? 'Please send the bill for ' + what + '.' : { fix: 'Your report for ' + what + ' needs a fix: ' + b.message, rejected: 'Your report for ' + what + ' was not accepted: ' + b.message, paid: money(amt(b)) + ' for ' + (b.purpose || catName(b)) + ' has been paid back to you.' }[b.status] : '';
     const reply = html`<label class="f"><span>Message to the member</span><textarea name="message" id="ck-msg" maxlength="500"></textarea><small>Needed only if you send it back or reject it.</small></label>`;
     const no = html`<div class="two"><button class="btn" value="fix">Send back to fix</button><button class="btn bad" value="rejected">Reject</button></div>`;
     sheet(b.person_name + ', ' + money(b.amount), html`
@@ -219,19 +219,21 @@ BD.finance = async (root, api, opt = {}) => {
     });
   }
 
-  function edit(b, file) {
+  // own: a finance person adds what they spent themselves. It then goes through the same steps as anyone's bill
+  function edit(b, file, own) {
+    const self = own && (members.find(m => m.id === me.id)?.full_name || me.name || me.email).slice(0, 80);
     const id = b?.id || crypto.randomUUID(), known = members.filter(m => m.status === 'approved'), was = b ? b.bill_via || 'none' : file ? 'whatsapp' : 'hand';
-    sheet(b ? 'Edit details' : 'Add spending', html`<form><label class="f"><span>Who spent it?</span><input name="person" id="ed-person" list="ed-known" required minlength="2" maxlength="80" autocomplete="off" value="${b?.person_name ?? ''}"><datalist id="ed-known">${known.map(m => html`<option value="${m.full_name}"></option>`)}</datalist><small>Pick a member so they see it in their app, or type any name.</small></label>
-      ${BD.spentFields(b, false)}<fieldset><legend>The bill</legend>${BD.pick('via', { ...VIA, none: 'Not yet' }, was, true)}</fieldset>${BD.photoField(b?.photo_path || file)}
+    sheet(b ? 'Edit details' : own ? 'Add my bill' : 'Add spending', html`<form>${own ? html`<p class="soft">Added as ${self}. It goes through the same steps as every other bill.</p>` : html`<label class="f"><span>Who spent it?</span><input name="person" id="ed-person" list="ed-known" required minlength="2" maxlength="80" autocomplete="off" value="${b?.person_name ?? ''}"><datalist id="ed-known">${known.map(m => html`<option value="${m.full_name}"></option>`)}</datalist><small>Pick a member so they see it in their app, or type any name.</small></label>`}
+      ${BD.spentFields(b, !!own)}${own ? '' : html`<fieldset><legend>The bill</legend>${BD.pick('via', { ...VIA, none: 'Not yet' }, was, true)}</fieldset>`}${BD.photoField(b?.photo_path || file)}
       <div class="two"><label class="f"><span>Shop</span><input name="shop" id="ed-shop" maxlength="120" value="${b?.shop ?? ''}"></label><label class="f"><span>Bill number</span><input name="bill_no" id="ed-no" maxlength="60" value="${b?.bill_no ?? ''}"></label></div>
       <label class="f"><span>Note for finance only</span><input name="note" id="ed-note" maxlength="300" value="${b?.private.note ?? ''}"></label><p class="err"></p><button class="btn go wide">${b ? 'Save changes' : 'Add it'}</button></form>`, d => {
       const f = d.querySelector('form'); BD.wireSpent(f); BD.wirePhoto(f, api, b?.photo_path, file);
-      f.addEventListener('submit', e => { e.preventDefault(); const v = val(f); run(d, async () => {
-        const same = known.filter(m => m.full_name.toLowerCase() === v.person.toLowerCase()), who = b && b.person_name === v.person ? b.member_id : same.length === 1 ? same[0].id : null;
+      f.addEventListener('submit', e => { e.preventDefault(); const v = val(f); if (own) Object.assign(v, { person: self, via: 'hand' }); run(d, async () => {
+        const same = known.filter(m => m.full_name.toLowerCase() === v.person.toLowerCase()), who = own ? me.id : b && b.person_name === v.person ? b.member_id : same.length === 1 ? same[0].id : null;
         if (v.via === 'whatsapp' && !f._file && !b?.photo_path) throw new Error('Attach the photo that came on WhatsApp.');
         const path = f._file ? await api.upload(id, await BD.shrink(f._file)) : b?.photo_path || null;
         await api.rpc('fin_save_bill', { p_id: id, p_member: who, p_person: v.person, p_category: v.category, p_kind: v.kind || '', p_date: v.date, p_amount: +v.amount, p_shop: v.shop, p_bill_no: v.bill_no, p_purpose: v.purpose, p_photo: path, p_via: v.via === 'none' ? null : v.via, p_note: v.note, p_from: v.category === 'travel' ? v.from : null, p_to: v.category === 'travel' ? v.to : null, p_round: v.category === 'travel' && v.round === 'both' });
-        d.close(); if (!b) { st.tab = 'work'; st.step = 'collect'; st.cat = ''; } await load(); toast(b ? 'Saved' : 'Added');
+        d.close(); if (!b) { st.tab = 'work'; st.step = 'collect'; st.cat = ''; } await load(); toast(b ? 'Saved' : own ? 'Added. Now check it and approve' : 'Added'); if (own) view(get(id));
       }); });
     });
   }
@@ -309,6 +311,7 @@ BD.finance = async (root, api, opt = {}) => {
     else if ('from' in s) { st.from = s.from; draw(); }
     else if ('gain' in s) gain(income.find(x => x.id === s.gain));
     else if ('add' in s) arrived();
+    else if ('ownbill' in s) edit(null, null, true);
     else if (s.fold) { st.shut.has(s.fold) ? st.shut.delete(s.fold) : st.shut.add(s.fold); draw(); }
     else if ('more' in s) { st.show += 60; draw(); }
     else if (s.bill) view(get(s.bill));
