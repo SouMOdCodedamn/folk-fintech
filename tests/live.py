@@ -23,7 +23,7 @@ async def main():
         async def ctx(agent=None):
             c = await b.new_context(viewport={'width': 390, 'height': 800}, **({'user_agent': agent} if agent else {}))
             if not EMU: await c.expose_binding('fakeDb', fake)
-            await c.route('**/*googleapis.com/**', lambda r: r.fulfill(content_type='text/css', body='')); await c.route('**/*gstatic.com/**', lambda r: r.abort())
+            await c.route('https://fonts.googleapis.com/**', lambda r: r.fulfill(content_type='text/css', body='')); await c.route('https://fonts.gstatic.com/**', lambda r: r.abort())
             pg = await c.new_page(); pg.on('pageerror', lambda e: errs.append(str(e))); pg.on('console', lambda m: m.type == 'error' and errs.append(m.text)); return pg
         async def login(pg, uid, email, name, staff=False):
             u = {'uid': uid, 'email': email, 'displayName': name, 'staff': staff}
