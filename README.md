@@ -12,35 +12,34 @@ Keeps a community's spending straight: members report what they spent, finance c
 ## How it is built
 
 - `web/` is plain HTML, CSS and JavaScript with no build step. `figures.js` works out every total from dated entries, so nothing is stored twice.
-- `supabase/schema.sql` is the database: tables, access rules, and one function for each step.
+- Firebase holds the data: Google sign-in and Firestore, on the free Spark plan. Bill photos are shrunk and kept in Firestore too, because Firebase's file storage needs the paid plan.
 - `android/` is a small Android project that opens the website full screen, so the app is always the same version as the site: install the APK once, and every later change arrives inside the app (`update.js` offers it if the app is open). It also adds "Share to Folk Fintech" for bill photos in WhatsApp.
 - `.github/workflows/` runs the checks, publishes the site and builds the APK.
 
 ## Security
 
 - Google sign-in only. A new member sees nothing until finance approves them.
-- Row level security decides who reads what. A member can read their own profile and entries. Vouchers, claims, notes, history and collections are readable by finance only.
-- No table can be written to directly. Every change goes through a database function that checks who is asking and whether that step is allowed now: a bill can't be approved before it is collected, paid twice, or put on two vouchers.
-- Bill photos are in a private bucket and open through links that expire after an hour.
-- The page runs under a content security policy that allows no inline or third-party scripts, and everything people type is escaped before display.
-- `web/config.js` holds only Supabase's publishable key. Finance emails are in the database, not in this repo.
+- `firebase/firestore.rules` decides who reads and writes what, on Google's side. A member can read their own profile, entries and bill photos. Vouchers, notes, history and collections are finance only.
+- The rules also hold the steps in order: a bill can't be approved before it is collected, approved for more than was reported, or put on two vouchers. Steps that touch several records run as one transaction.
+- The page runs under a content security policy with no inline scripts. The only outside script allowed is Google's own sign-in helper. Everything people type is escaped before display.
+- `web/config.js` is public by design. Finance email addresses are only in the rules pasted into the Firebase console, not in this repo.
 
-Known limit: GitHub Pages sites of one account share a browser origin, so a script flaw in another site of this account could reach a signed-in session here. A custom domain removes that.
+Known limits: the finance team is trusted, so the rules stop mistakes and outsiders, not a dishonest finance login. GitHub Pages sites of one account share a browser origin, so a script flaw in another site of this account could reach a signed-in session here; a custom domain removes that. The free plan allows 50,000 reads a day, and opening the finance side reads every entry once.
 
 ## Checks
 
 ```
-psql -f tests/rules_test.sql      # acts as a stranger, two members and finance, on an empty Postgres
-python3 preview/build.py && python3 tests/walk.py   # the full journey in Chrome, with sample data
-python3 tests/live.py             # sign-in routing, sharing and offline opening of the real pages
+npx firebase emulators:exec --project demo-folk --only firestore "node --test tests/rules.test.mjs"
+npx firebase emulators:exec --project demo-folk --only auth,firestore "EMULATOR=1 python3 tests/live.py"
+python3 tests/live.py                                # the same journey, quickly, without the emulators
+python3 preview/build.py && python3 tests/walk.py    # sample data: reports added up a second way
 ```
 
 `preview/build.py` makes a single page with sample data for trying both sides without an account.
 
 ## Set up
 
-1. Create a Supabase project and run `supabase/schema.sql`.
-2. Add finance people: `insert into public.staff (email, name) values ('name@example.com', 'Name');`
-3. Turn on Google sign-in in Supabase and add the site address to its redirect list. Turn email sign-up off.
-4. Put the project address and publishable key in `web/config.js`.
-5. In the repo settings, set Pages to deploy from GitHub Actions.
+1. Create a Firebase project. Turn on Google sign-in (and nothing else), and add the site's address to the authorized domains.
+2. Create a Firestore database in production mode. Paste `firebase/firestore.rules` into its Rules tab with the finance team's Gmail addresses in `financeEmails()`.
+3. Put the web app settings in `web/config.js`.
+4. In the repo settings, set Pages to deploy from GitHub Actions.

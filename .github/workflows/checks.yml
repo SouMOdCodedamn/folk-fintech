@@ -2,24 +2,23 @@ name: Checks
 on:
   push: { branches: [main] }
   pull_request:
+  workflow_dispatch:
 permissions: { contents: read }
 jobs:
   rules:
     name: Who can see and do what
     runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: postgres:17
-        env: { POSTGRES_PASSWORD: test }
-        ports: ['5432:5432']
-        options: --health-cmd pg_isready --health-interval 5s --health-retries 10
+    env: { TZ: Asia/Kolkata }
     steps:
       - uses: actions/checkout@v7
-      - name: Act as a stranger, two members and finance
-        env: { PGHOST: localhost, PGUSER: postgres, PGPASSWORD: test }
-        run: |
-          psql -v ON_ERROR_STOP=1 -q -t -A -f tests/rules_test.sql | tee result.txt
-          grep -q ' 0 failed' result.txt
+      - uses: actions/setup-java@v6
+        with: { distribution: temurin, java-version: 21 }
+      - run: npm install --no-save --no-audit --no-fund firebase@13.5.1 @firebase/rules-unit-testing@6.0.0 firebase-tools@16.0.1
+      - name: Security rules, as a stranger, two members and finance
+        run: npx firebase emulators:exec --project demo-folk --only firestore "node --test tests/rules.test.mjs"
+      - run: pip install playwright
+      - name: The real pages against the real rules
+        run: npx firebase emulators:exec --project demo-folk --only auth,firestore "EMULATOR=1 python3 tests/live.py"
   screens:
     name: The whole journey on a phone screen
     runs-on: ubuntu-latest

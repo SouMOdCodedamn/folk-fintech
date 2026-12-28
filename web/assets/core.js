@@ -54,17 +54,20 @@ window.BD = (() => {
       (o.bill_date === b.bill_date || (no(b.bill_no) && no(o.bill_no) === no(b.bill_no))));
   }
 
-  // Shrink a phone photo before upload so it opens fast and stays under the limit
-  async function shrink(file) {
-    if (file.type === 'application/pdf') { if (file.size > 5e6) throw new Error('This PDF is over 5 MB. Send a photo of it instead.'); return file; }
+  // Shrink a phone photo so it opens fast and fits in the database (1 MB a record)
+  async function shrink(file, side) {
+    if (file.type === 'application/pdf') { if (file.size > 9e5) throw new Error('This PDF is too big to keep. Take a screenshot of it and add that instead.'); return file; }
     const url = URL.createObjectURL(file);
     try {
       const img = new Image(); img.src = url;
       try { await img.decode(); } catch { throw new Error("This photo can't be opened. Try a screenshot of it."); }
-      const k = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight)), c = document.createElement('canvas');
-      c.width = Math.max(1, Math.round(img.naturalWidth * k)); c.height = Math.max(1, Math.round(img.naturalHeight * k));
-      const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
-      return await new Promise((ok, no) => c.toBlob(b => b ? ok(b) : no(new Error("This photo can't be saved.")), 'image/jpeg', 0.82));
+      const c = document.createElement('canvas'), g = c.getContext('2d'); let out;
+      for (const [max, q] of side ? [[side, 0.6]] : [[1600, 0.78], [1400, 0.7], [1200, 0.6], [1000, 0.5]]) {
+        const k = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight)); c.width = Math.max(1, Math.round(img.naturalWidth * k)); c.height = Math.max(1, Math.round(img.naturalHeight * k));
+        g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
+        out = await new Promise((ok, no) => c.toBlob(b => b ? ok(b) : no(new Error("This photo can't be saved.")), 'image/jpeg', q)); if (out.size < 6e5) break;
+      }
+      return out;
     } finally { URL.revokeObjectURL(url); }
   }
 
@@ -121,10 +124,12 @@ window.BD = (() => {
     else if (path.endsWith('.pdf')) el.innerHTML = html`<a class="btn" href="${u}" target="_blank" rel="noopener">Open the PDF bill</a>`;
     else el.innerHTML = html`<img alt="Bill photo" src="${u}">`;
   }
-  async function fillThumbs(root, api) {
-    const els = [...root.querySelectorAll('[data-thumb]')]; if (!els.length) return;
-    const urls = await api.photos([...new Set(els.map(e => e.dataset.thumb))]).catch(() => ({}));
-    for (const e of els) { const u = urls[e.dataset.thumb]; if (u && e.isConnected) { const i = new Image(); i.className = 'thumb'; i.alt = ''; i.src = u; e.replaceWith(i); } }
+  // Small pictures load only for the rows on screen
+  let eye;
+  function fillThumbs(root, api) {
+    const load = async e => { const u = await (api.thumb || api.photo)(e.dataset.thumb); if (u && e.isConnected) { const i = new Image(); i.className = 'thumb'; i.alt = ''; i.src = u; e.replaceWith(i); } };
+    eye ||= new IntersectionObserver(list => { for (const x of list) if (x.isIntersecting) { eye.unobserve(x.target); x.target._load(); } }, { rootMargin: '200px' });
+    root.querySelectorAll('[data-thumb]').forEach(e => { e._load = () => load(e); eye.observe(e); });
   }
   const thumb = p => p && !p.endsWith('.pdf') ? html`<span class="thumb" data-thumb="${p}"></span>` : html`<span class="thumb">${p ? 'PDF' : 'No photo'}</span>`;
 

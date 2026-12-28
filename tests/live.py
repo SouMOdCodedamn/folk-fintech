@@ -1,59 +1,88 @@
-"""The real pages (not the preview) against a stand-in for the database: who lands where, sharing, printing, offline."""
-import asyncio, base64, json, pathlib, shutil, subprocess, tempfile, time
+"""The real pages, start to finish, with a new member and the finance team in separate browsers.
+   python3 tests/live.py             quick run, tests/fake-firebase.js in place of Firebase
+   EMULATOR=1 python3 tests/live.py  against the official Firebase emulators, with the real security rules"""
+import asyncio, json, os, pathlib, re, shutil, subprocess, tempfile
 from playwright.async_api import async_playwright
-R = pathlib.Path(__file__).resolve().parent.parent; B = 'http://localhost:8123/folk-fintech/'; res = []
-def ok(name, c): res.append(bool(c)); print('ok  ' if c else 'FAIL', name)
-def session(uid, email):
-    enc = lambda o: base64.urlsafe_b64encode(json.dumps(o).encode()).decode().rstrip('='); exp = int(time.time()) + 3600
-    return json.dumps({'access_token': f"{enc({'alg': 'HS256'})}.{enc({'sub': uid, 'exp': exp})}.x", 'refresh_token': 'r', 'token_type': 'bearer', 'expires_in': 3600, 'expires_at': exp, 'user': {'id': uid, 'email': email, 'user_metadata': {'full_name': 'Test'}}})
-async def printed(pg, n):
-    for _ in range(50):
-        if await pg.evaluate('window._p') == n: return
-        await pg.wait_for_timeout(100)
-    raise AssertionError('print was not called')
+R = pathlib.Path(__file__).resolve().parent.parent; B = 'http://localhost:8123/folk-fintech/'; EMU = bool(os.environ.get('EMULATOR')); res = []
+def ok(name, c): res.append(bool(c)); print('ok  ' if c else 'FAIL', name, flush=True)
+db = {'v': 0, 'docs': {}}
+def fake(src, kind, ops=None):
+    for path, d, *whole in ops or []:
+        if d is None: db['docs'].pop(path, None)
+        else: db['docs'][path] = d if whole[0] else {**db['docs'][path], **d}
+    db['v'] += bool(ops); return db
+def serve(t): return subprocess.Popen(['python3', '-m', 'http.server', '8123', '-d', str(t)], stdout=-3, stderr=-3)
 async def main():
-    t = pathlib.Path(tempfile.mkdtemp()); shutil.copytree(R / 'web', t / 'folk-fintech')
-    (t / 'folk-fintech/version.json').write_text('{"v":"1"}')
-    (t / 'folk-fintech/config.js').write_text("BD.config={url:'https://stub.supabase.co',key:'k',org:'Folk Fintech',apk:'https://example.com/a.apk'};")
-    srv = subprocess.Popen(['python3', '-m', 'http.server', '8123', '-d', str(t)], stdout=-3, stderr=-3); await asyncio.sleep(1)
+    t = pathlib.Path(tempfile.mkdtemp()); S = t / 'folk-fintech'; shutil.copytree(R / 'web', S); (S / 'version.json').write_text('{"v":"1"}')
+    (S / 'config.js').write_text("BD.config={firebase:{apiKey:'demo',authDomain:'demo-folk.firebaseapp.com',projectId:'demo-folk',appId:'1'},emulator:true,org:'Folk Fintech',apk:'https://example.com/a.apk'};")
+    for f in (S / 'index.html', S / 'finance/index.html'): f.write_text(f.read_text().replace("connect-src 'self'", "connect-src 'self' http://127.0.0.1:9099 http://127.0.0.1:8080"))
+    if not EMU: shutil.copy(R / 'tests/fake-firebase.js', S / 'assets/vendor/firebase.js')
+    srv = serve(t); await asyncio.sleep(1)
     async with async_playwright() as p:
-        b = await p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox'])
-        pg = await b.new_page(); [await pg.add_script_tag(path=str(R / f'web/assets/{x}.js')) for x in ('core', 'figures', 'demo')]; db = await pg.evaluate('BD.demoStore()'); await pg.close()
-        me = lambda staff, status='approved': {'staff': staff, 'staff_name': 'Fin' if staff else None, 'profile': {'id': 'm1', 'full_name': 'Meera Shah', 'phone': '9000055501', 'upi_id': None, 'status': status, 'email': 'm@x.test'}}
-        async def ctx(who=None, agent=None):
-            c = await b.new_context(viewport={'width': 390, 'height': 800}, **({'user_agent': agent} if agent else {})); c.errs = []; c.calls = []
-            async def api(route):
-                q = route.request; u = q.url; c.calls.append((q.method, u)); h = {'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*', 'Access-Control-Expose-Headers': '*'}
-                if q.method == 'OPTIONS': return await route.fulfill(status=204, headers=h)
-                if '/rpc/whoami' in u: body = who
-                elif '/rest/v1/bills' in u: body = [x for x in db['bills'] if 'member_id=eq.' not in u or x['member_id'] == 'm1']
-                elif '/rest/v1/' in u: body = {'vouchers': db['vouchers'], 'profiles': db['members'], 'income': db['income'], 'history': []}.get(u.split('/rest/v1/')[1].split('?')[0], [])
-                elif '/object/sign/' in u: body = [{'path': x, 'signedURL': '/object/sign/bills/' + x + '?token=t', 'error': None} for x in json.loads(q.post_data)['paths']] if q.method == 'POST' else None
-                else: body = {}
-                if body is None: return await route.fulfill(status=200, content_type='image/png', headers=h, body=(R / 'web/assets/icons/icon-192.png').read_bytes())
-                await route.fulfill(status=200, content_type='application/json', headers=h, body=json.dumps(body))
-            await c.route('https://stub.supabase.co/**', api); await c.route('**/*googleapis.com/**', lambda r: r.fulfill(content_type='text/css', body='')); await c.route('**/*gstatic.com/**', lambda r: r.abort())
-            if who: await c.add_init_script("localStorage.setItem('sb-stub-auth-token'," + json.dumps(session('m1', 'm@x.test')) + ")")
-            pg = await c.new_page(); pg.on('pageerror', lambda e: c.errs.append(str(e))); pg.on('console', lambda m: m.type == 'error' and c.errs.append(m.text)); return c, pg
-        errs = []
-        c, pg = await ctx(agent='Mozilla/5.0 (Linux; Android 15) Chrome/140 Mobile'); await pg.goto(B); await pg.get_by_role('button', name='Sign in with Google').wait_for(); ok('signed out: sign-in only, app offered on Android', await pg.get_by_role('link', name='Get the Android app').count() == 1 and not any('/rest/' in u for _, u in c.calls))
-        await pg.goto(B + 'finance/'); await pg.get_by_role('button', name='Sign in with Google').wait_for(); ok('finance page signed out: sign-in only', await pg.locator('main').count() == 0); errs += c.errs
-        await pg.goto(B); await pg.evaluate('navigator.serviceWorker.ready'); await pg.wait_for_timeout(500); await pg.reload(); await pg.wait_for_timeout(500); srv.kill(); await asyncio.sleep(.3)
-        await pg.reload(); ok('opens with no connection', await pg.get_by_role('button', name='Sign in with Google').count() == 1); srv = subprocess.Popen(['python3', '-m', 'http.server', '8123', '-d', str(t)], stdout=-3, stderr=-3); await asyncio.sleep(1)
-        c, pg = await ctx(me(False)); await pg.goto(B); await pg.evaluate('navigator.serviceWorker.ready'); await pg.wait_for_timeout(300); await pg.reload(); await pg.get_by_text('What you spent').wait_for(); await pg.wait_for_timeout(300); ok('no update bar when current', await pg.locator('.update').count() == 0)
-        core = t / 'folk-fintech/assets/member.js'; core.write_text(core.read_text().replace('What you spent', 'New screen title')); (t / 'folk-fintech/version.json').write_text('{"v":"2"}'); await pg.evaluate("document.dispatchEvent(new Event('visibilitychange'))"); await pg.locator('.update').wait_for()
-        await pg.get_by_role('button', name='Update').click(); await pg.get_by_text('New screen title').wait_for(); ok('update button brings the new version, no download', await pg.locator('.update').count() == 0); core.write_text(core.read_text().replace('New screen title', 'What you spent')); errs += c.errs
-        c, pg = await ctx(me(False)); await pg.goto(B); await pg.get_by_text('What you spent').wait_for(); ok('member lands on the member side, no finance button', await pg.get_by_role('button', name='Finance').count() == 0); ok('member page asks only for own rows', all('member_id=eq.m1' in u for _, u in c.calls if '/rest/v1/bills' in u) and not any(x in u for _, u in c.calls for x in ('vouchers', 'income', 'profiles')))
-        await pg.goto(B + 'finance/'); await pg.get_by_text('Not a finance account').wait_for(); ok('member is turned away from finance', await pg.locator('main').count() == 0); await pg.get_by_role('button', name='Go to the member side').click(); await pg.get_by_text('What you spent').wait_for(); errs += c.errs
-        c, pg = await ctx(me(False, 'pending')); await pg.goto(B); await pg.get_by_text('Almost there').wait_for(); ok('new member waits for approval', not any('/rest/v1/bills' in u for _, u in c.calls)); errs += c.errs
-        c, pg = await ctx(me(True)); await pg.goto(B); await pg.locator('.steps').wait_for(); ok('finance person is taken to finance', pg.url.endswith('/finance/'))
-        ok('all data loads through the real connection', await pg.eval_on_selector_all('.steps b', 'e=>e.map(x=>+x.textContent)') == [3, 1, 2, 1, 1]); await pg.locator('img.thumb').first.wait_for(); ok('private photos load', True)
-        await pg.get_by_role('button', name='My spending').click(); await pg.get_by_text('What you spent').wait_for(); await pg.get_by_role('button', name='Finance').click(); await pg.locator('.steps').wait_for(); ok('finance can switch to own spending and back', True)
-        await pg.evaluate('navigator.serviceWorker.ready'); await pg.wait_for_timeout(300); shared = await pg.evaluate("async()=>{const f=new FormData();f.append('photo',new File([await (await fetch('../assets/icons/icon-192.png')).blob()],'b.png',{type:'image/png'}));return (await fetch('share',{method:'POST',body:f})).url}")
-        await pg.goto(B + 'finance/'); await pg.get_by_text('Whose bill is this?').wait_for(); ok('photo shared from WhatsApp asks whose bill it is', 'ready to attach' in await pg.locator('dialog').inner_text() and shared.endswith('/finance/')); await pg.locator('dialog [data-pick]').first.click(); ok('and is already attached', await pg.locator('dialog [data-preview] img').count() == 1); await pg.get_by_role('button', name='Close').click()
-        await pg.evaluate('()=>{window.print=()=>{window._p=(window._p||0)+1}}'); await pg.locator('[data-tab=reports]').click(); await pg.get_by_role('button', name='Print or save as PDF').click(); await printed(pg, 1); await pg.pdf(path='/tmp/report.pdf', format='A4', prefer_css_page_size=False); ok('report prints', 'Money with finance' in await pg.locator('#print').inner_text() or 'Money with finance' in await pg.locator('#print').text_content())
-        await pg.locator('[data-tab=bills]').click(); await pg.locator('[data-tab=vouchers]').click(); await pg.locator('[data-voucher]').nth(1).click(); await pg.get_by_role('button', name='Print the bill photos').click(); await printed(pg, 2); await pg.pdf(path='/tmp/photos.pdf', format='A4'); ok('bill photos print', await pg.locator('#print img').count() == 1); errs += c.errs
-        await b.close()
-    srv.kill(); shutil.rmtree(t); errs = [e for e in errs if 'gstatic' not in e and 'ERR_FAILED' not in e]; ok('no errors, nothing blocked by the security policy ' + str(errs[:3]), not errs); print(sum(res), 'of', len(res), 'passed'); assert all(res)
+        b = await p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox']); errs = []
+        async def ctx(agent=None):
+            c = await b.new_context(viewport={'width': 390, 'height': 800}, **({'user_agent': agent} if agent else {}))
+            if not EMU: await c.expose_binding('fakeDb', fake)
+            await c.route('**/*googleapis.com/**', lambda r: r.fulfill(content_type='text/css', body='')); await c.route('**/*gstatic.com/**', lambda r: r.abort())
+            pg = await c.new_page(); pg.on('pageerror', lambda e: errs.append(str(e))); pg.on('console', lambda m: m.type == 'error' and errs.append(m.text)); return pg
+        async def login(pg, uid, email, name, staff=False):
+            u = {'uid': uid, 'email': email, 'displayName': name, 'staff': staff}
+            if EMU: await pg.evaluate("c=>firebase.auth().signInWithCredential(firebase.auth.GoogleAuthProvider.credential(c)).then(()=>1)", json.dumps({'sub': uid, 'email': email, 'email_verified': True, 'name': name})); await pg.goto(B)
+            else: await pg.evaluate('u=>{window.__next=u}', u); await pg.get_by_role('button', name='Sign in with Google').click()
+        async def raw(pg, code): return await pg.evaluate("async()=>{try{await (" + code + ");return 'allowed'}catch(e){return e.code||String(e)}}")
+
+        # nobody signed in
+        pg = await ctx('Mozilla/5.0 (Linux; Android 15) Chrome/140 Mobile'); await pg.goto(B); await pg.get_by_role('button', name='Sign in with Google').wait_for(); ok('signed out: sign-in only, app offered on Android', await pg.get_by_role('link', name='Get the Android app').count() == 1 and await pg.locator('main').count() == 0)
+        await pg.goto(B + 'finance/'); await pg.get_by_role('button', name='Sign in with Google').wait_for(); ok('finance page signed out: sign-in only', await pg.locator('main').count() == 0)
+        await pg.goto(B); await pg.evaluate('navigator.serviceWorker.ready'); await pg.wait_for_timeout(500); await pg.reload(); await pg.wait_for_timeout(600); srv.kill(); await asyncio.sleep(.3); before = len(errs)
+        await pg.reload(); await pg.wait_for_timeout(500); ok('opens with no connection', await pg.get_by_role('button', name='Sign in with Google').count() == 1); del errs[before:]; srv = serve(t); await asyncio.sleep(1)
+
+        # a new member asks to join
+        m = await ctx(); await m.goto(B); await m.get_by_role('button', name='Sign in with Google').wait_for(); await login(m, 'asha', 'asha@example.com', 'Asha Rao'); await m.locator('#p-phone').wait_for(); ok('name comes from Google', await m.locator('#p-name').input_value() == 'Asha Rao')
+        await m.locator('#p-phone').fill('9000055501'); await m.locator('#p-upi').fill('asha@upi'); await m.get_by_role('button', name='Save').click(); await m.get_by_text('Almost there').wait_for(); ok('new member waits for approval', True)
+        f = await ctx(); await f.goto(B); await f.get_by_role('button', name='Sign in with Google').wait_for(); await login(f, 'fin', 'finance@example.com', 'Finance One', True); await f.locator('.steps').wait_for(); ok('finance person is taken to finance', f.url.endswith('/finance/'))
+        await f.locator('[data-tab=people]').click(); await f.get_by_role('button', name='Approve', exact=True).click(); await f.get_by_text('Asking to join').wait_for(state='detached'); ok('finance approves the member', True); await f.locator('[data-tab=work]').click()
+
+        # member reports two things; finance sees them arrive without touching anything
+        await m.get_by_role('button', name='Check again').click(); await m.get_by_role('button', name='Report spending').wait_for(); D = m.locator('dialog')
+        async def report(kind, what, amount, trip=None):
+            await m.get_by_role('button', name='Report spending').click(); await D.get_by_text(kind, exact=True).click()
+            if trip: await D.get_by_text(trip[0], exact=True).click(); await D.locator('[name=from]').fill(trip[1]); await D.locator('[name=to]').fill(trip[2])
+            await D.locator('[name=purpose]').fill(what); await D.locator('[name=amount]').fill(amount); await D.locator('[name=date]').fill(await m.evaluate('BD.today()')); await D.get_by_role('button', name='Send report').click(); await D.wait_for(state='detached')
+        await report('Travel', 'Fuel for pickup', '500', ('Petrol', 'Centre', 'Market')); await report('Grocery', 'Rice', '320.50')
+        for _ in range(40):
+            if await f.locator('.steps b').first.inner_text() == '2': break
+            await f.wait_for_timeout(100)
+        ok('reports reach finance live', await f.locator('.steps b').first.inner_text() == '2')
+        await m.goto(B + 'finance/'); await m.get_by_text('Not a finance account').wait_for(); ok('member is turned away from finance', await m.locator('main').count() == 0); await m.get_by_role('button', name='Go to the member side').click(); await m.get_by_text('What you spent').wait_for()
+
+        # the bill photo is shared from WhatsApp
+        await f.evaluate('navigator.serviceWorker.ready'); await f.wait_for_timeout(300); await f.evaluate("async()=>{const x=new FormData();x.append('photo',new File([await (await fetch('../assets/icons/icon-512.png')).blob()],'b.png',{type:'image/png'}));await fetch('share',{method:'POST',body:x})}")
+        await f.goto(B + 'finance/'); E = f.locator('dialog'); await f.get_by_text('Whose bill is this?').wait_for(); await E.locator('.item', has_text='Fuel').locator('button').click(); ok('shared photo is attached to the chosen report', await E.locator('[data-preview] img').count() == 1)
+        await E.get_by_role('button', name='Bill received').click(); await E.get_by_role('button', name='Approve').wait_for(); await E.locator('.photo img').wait_for(); ok('photo saved and shown', True); await E.locator('[name=amount]').fill('480'); await E.get_by_role('button', name='Approve').click(); await E.wait_for(state='detached')
+        await f.locator('[data-step=pay]').click(); await f.get_by_role('button', name='Mark as paid').click(); await E.locator('[name=ref]').fill('UTR9'); await E.get_by_role('button', name='Save payment').click(); await E.wait_for(state='detached')
+        await f.locator('[data-step=voucher]').click(); await f.locator('img.thumb').first.wait_for(); ok('small picture shows in the list', True); await f.get_by_role('button', name='Write travel voucher').click(); await E.locator('[name=no]').fill('BK/41'); await E.get_by_role('button', name='Save voucher').click(); await E.get_by_role('button', name='Mark as claimed').click(); await E.wait_for(state='detached')
+        await f.locator('[data-step=receive]').click(); await f.locator('[data-voucher]').click(); await E.get_by_role('button', name='Money received').click(); await E.wait_for(state='detached')
+        await f.locator('[data-tab=income]').click(); await f.get_by_role('button', name='Add money', exact=True).click(); await E.get_by_text('Matchless Gifts', exact=True).click(); await E.locator('[name=amount]').fill('750'); await E.get_by_role('button', name='Add money').click(); await E.wait_for(state='detached')
+        await f.reload(); await f.locator('.steps').wait_for(); got = await f.locator('.cover h1, .sum3 dd').all_inner_texts(); ok('after a reload the money adds up ' + str(got), got == ['₹750', '₹750', '₹480', '₹480', '₹0'])
+        ok('one report still waits for its bill', await f.locator('.steps b').all_inner_texts() == ['1', '0', '0', '0', '0'])
+        await f.locator('[data-tab=bills]').click(); await f.locator('[data-bill]', has_text='Fuel').click(); await E.locator('summary').click(); await E.get_by_text('Reported in the app').wait_for(); h = await E.locator('[data-history]').inner_text(); ok('history is complete', all(x in h for x in ('Bill received on WhatsApp', 'Approved for ₹480', 'Paid back by UPI', 'Put on voucher BK/41', 'money received'))); await E.get_by_role('button', name='Close').click()
+
+        # member sees the result, and nothing of finance
+        await m.locator('.item', has_text='Fuel').get_by_text('Paid back').wait_for(); ok('member sees "Paid back" live', True); await m.locator('.item', has_text='Fuel').locator('button').click(); tx = await D.inner_text(); ok('with the reference, not the voucher', 'UTR9' in tx and 'BK/41' not in tx); await D.locator('.photo img').wait_for(); ok('and the photo of the bill', True); await D.get_by_role('button', name='Close').click()
+        if EMU:
+            for c in ('vouchers', 'income', 'notes', 'history', 'members', 'bills'): ok(f'member cannot read {c}', await raw(m, f"firebase.firestore().collection('{c}').get()") == 'permission-denied')
+            bid = await m.locator('.item', has_text='Rice').locator('button').get_attribute('data-bill'); ok('member cannot approve own report', await raw(m, f"firebase.firestore().doc('bills/{bid}').update({{status:'verified',bill_via:'hand',approved_amount:320}})") == 'permission-denied')
+        o = await ctx(); await o.goto(B); await o.get_by_role('button', name='Sign in with Google').wait_for(); await login(o, 'ravi', 'ravi@example.com', 'Ravi Patel'); await o.locator('#p-phone').wait_for(); await o.locator('#p-phone').fill('9000055502'); await o.get_by_role('button', name='Save').click(); await o.get_by_text('Almost there').wait_for()
+        if EMU: bid = await f.locator('[data-bill]', has_text='Fuel').first.get_attribute('data-bill'); ok('another member cannot open her bill', await raw(o, f"firebase.firestore().doc('bills/{bid}').get()") == 'permission-denied')
+
+        # switching sides, printing, updating
+        await f.get_by_role('button', name='My spending').click(); await f.locator('#p-phone').wait_for(); await f.goto(B); await f.locator('.steps').wait_for(); ok('finance can open the member side and come back', True)
+        await f.evaluate('()=>{window.print=()=>{window._p=(window._p||0)+1}}'); await f.locator('[data-tab=reports]').click(); await f.get_by_role('button', name='Print or save as PDF').click(); await f.wait_for_timeout(700); await f.pdf(path='/tmp/report.pdf', format='A4'); ok('report prints', 'Money with finance' in await f.locator('#print').text_content() and await f.evaluate('window._p') == 1)
+        await f.locator('[data-tab=bills]').click(); await f.locator('[data-tab=vouchers]').click(); await f.locator('[data-voucher]').click(); await f.get_by_role('button', name='Print the bill photos').click(); await f.wait_for_timeout(700); await f.pdf(path='/tmp/photos.pdf', format='A4'); ok('bill photos print', await f.locator('#print img').count() == 1 and await f.evaluate('window._p') == 2)
+        await m.goto(B); await m.get_by_text('What you spent').wait_for(); await m.wait_for_timeout(400); ok('no update bar when current', await m.locator('.update').count() == 0); src = S / 'assets/member.js'; src.write_text(src.read_text().replace('What you spent', 'New screen title')); (S / 'version.json').write_text('{"v":"2"}'); await m.evaluate("document.dispatchEvent(new Event('visibilitychange'))"); await m.locator('.update').wait_for()
+        await m.get_by_role('button', name='Update').click(); await m.get_by_text('New screen title').wait_for(); ok('update button brings the new version, no download', await m.locator('.update').count() == 0)
+        await m.locator('[data-me]').click(); await m.get_by_role('button', name='Sign out').click(); await m.get_by_role('button', name='Sign in with Google').wait_for(); ok('sign out', True); await b.close()
+    srv.kill(); shutil.rmtree(t); bad = [e for e in errs if 'gstatic' not in e and 'ERR_FAILED' not in e and not (EMU and re.search('403|400', e))]; ok('no errors, nothing blocked by the security policy ' + str(bad[:3]), not bad); print(sum(res), 'of', len(res), 'passed'); assert all(res)
 try: asyncio.run(main())
 finally: subprocess.run(['pkill', '-f', 'http.server 8123'])

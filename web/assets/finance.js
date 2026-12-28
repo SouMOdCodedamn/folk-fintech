@@ -207,7 +207,7 @@ BD.finance = async (root, api, opt = {}) => {
       d.addEventListener('submit', e => { e.preventDefault(); const f = val(e.target);
         if (e.target === got) run(d, async () => {
           if (f.via === 'whatsapp' && !got._file) throw new Error('Attach the photo that came on WhatsApp.');
-          const path = got._file ? await api.upload('finance', await BD.shrink(got._file)) : null;
+          const path = got._file ? await api.upload(b.id, await BD.shrink(got._file)) : null;
           await api.rpc('fin_got_bill', { p_id: b.id, p_via: f.via, p_photo: path, p_shop: f.shop, p_bill_no: f.bill_no });
           d.close(); await load(); toast('Bill received. Now check the amount'); view(get(b.id));
         });
@@ -229,7 +229,7 @@ BD.finance = async (root, api, opt = {}) => {
       f.addEventListener('submit', e => { e.preventDefault(); const v = val(f); run(d, async () => {
         const same = known.filter(m => m.full_name.toLowerCase() === v.person.toLowerCase()), who = b && b.person_name === v.person ? b.member_id : same.length === 1 ? same[0].id : null;
         if (v.via === 'whatsapp' && !f._file && !b?.photo_path) throw new Error('Attach the photo that came on WhatsApp.');
-        const path = f._file ? await api.upload('finance', await BD.shrink(f._file)) : b?.photo_path || null;
+        const path = f._file ? await api.upload(id, await BD.shrink(f._file)) : b?.photo_path || null;
         await api.rpc('fin_save_bill', { p_id: id, p_member: who, p_person: v.person, p_category: v.category, p_kind: v.kind || '', p_date: v.date, p_amount: +v.amount, p_shop: v.shop, p_bill_no: v.bill_no, p_purpose: v.purpose, p_photo: path, p_via: v.via === 'none' ? null : v.via, p_note: v.note, p_from: v.category === 'travel' ? v.from : null, p_to: v.category === 'travel' ? v.to : null, p_round: v.category === 'travel' && v.round === 'both' });
         d.close(); if (!b) { st.tab = 'work'; st.step = 'collect'; st.cat = ''; } await load(); toast(b ? 'Saved' : 'Added');
       }); });
@@ -296,7 +296,7 @@ BD.finance = async (root, api, opt = {}) => {
   // ---------- taps ----------
   root.addEventListener('click', e => {
     const t = e.target.closest('button'); if (!t) return; const s = t.dataset;
-    if ('in' in s) run(root, api.signIn);
+    if ('in' in s) run(root, async () => { await api.signIn(); await start(); });
     else if ('out' in s) run(root, async () => { await api.signOut(); await start(); });
     else if ('again' in s) run(root, start);
     else if ('mine' in s) opt.toMember();
@@ -326,7 +326,7 @@ BD.finance = async (root, api, opt = {}) => {
   root.addEventListener('change', e => { const id = e.target.dataset?.tick; if (id) { e.target.checked ? st.off.delete(id) : st.off.add(id); draw(); } });
   let wait; root.addEventListener('input', e => { if (e.target.id !== 'q') return; st.q = e.target.value; clearTimeout(wait); wait = setTimeout(() => { const p = root.querySelector('#q')?.selectionStart; draw(); const q = root.querySelector('#q'); q?.focus(); try { q?.setSelectionRange(p, p); } catch {} }, 200); });
   const refresh = () => { if (!document.hidden && me?.staff && !document.querySelector('dialog[open]') && root.isConnected && document.activeElement?.id !== 'q') load().catch(() => {}); };
-  document.addEventListener('visibilitychange', refresh);
+  document.addEventListener('visibilitychange', refresh); api.watch?.(refresh);
   try { await start(); } catch { gate('Folk Fintech', "The finance side can't be reached right now. Check your internet and try again.", html`<button class="btn go" data-again>Try again</button>`); }
   return { refresh };
 };

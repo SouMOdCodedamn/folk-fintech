@@ -1,3 +1,7 @@
-// Where the database lives. The key is Supabase's publishable key: it is meant to be public,
-// and what each person can see or do is decided by the rules in supabase/schema.sql.
-BD.config = { url: '', key: '', org: 'Folk Fintech', apk: 'https://github.com/SouMOdCodedamn/folk-fintech/releases/latest/download/folk-fintech.apk' };
+// Which Firebase project holds the data. These settings are meant to be public:
+// what each person can see or do is decided by firebase/firestore.rules.
+BD.config = {
+  firebase: { apiKey: '', authDomain: '', projectId: '', appId: '' },
+  org: 'Folk Fintech',
+  apk: 'https://github.com/SouMOdCodedamn/folk-fintech/releases/latest/download/folk-fintech.apk',
+};

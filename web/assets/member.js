@@ -71,7 +71,7 @@ BD.member = async (root, api, opt = {}) => {
   root.addEventListener('submit', e => { if (e.target.id === 'profile') { e.preventDefault(); const v = val(e.target); run(e.target, async () => { await saveProfile(v); await start(); }); } });
   root.addEventListener('click', e => {
     const t = e.target.closest('button'); if (!t) return;
-    if ('in' in t.dataset) run(root, api.signIn);
+    if ('in' in t.dataset) run(root, async () => { await api.signIn(); await start(); });
     else if ('again' in t.dataset) run(root, start);
     else if ('out' in t.dataset) run(root, async () => { await api.signOut(); await start(); });
     else if ('fin' in t.dataset) opt.toFinance();
@@ -83,7 +83,7 @@ BD.member = async (root, api, opt = {}) => {
     });
   });
   const refresh = () => { if (!document.hidden && me?.profile?.status === 'approved' && !document.querySelector('dialog[open]') && root.isConnected) load().catch(() => {}); };
-  document.addEventListener('visibilitychange', refresh);
+  document.addEventListener('visibilitychange', refresh); api.watch?.(refresh);
   try { await start(); } catch { gate('Folk Fintech', "The app can't be reached right now. Check your internet and try again.", html`<button class="btn go" data-again>Try again</button>`); }
   return { refresh };
 };

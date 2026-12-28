@@ -7,3 +7,7 @@ android/local.properties
 __pycache__/
 _site/
 preview/index.html
+node_modules/
+package-lock.json
+package.json
+*-debug.log

@@ -1,0 +1,151 @@
+rules_version = '2';
+// Who can see and do what in Folk Fintech. The app itself is never trusted: these rules run on Google's side.
+//
+// Put the finance team's Gmail addresses in financeEmails() when you paste this into the Firebase console.
+// Keep them out of the public repo.
+service cloud.firestore {
+  match /databases/{db}/documents {
+    function financeEmails() { return ['finance@example.com']; }
+
+    function signedIn() {
+      return request.auth != null && request.auth.token.email_verified == true
+        && request.auth.token.firebase.sign_in_provider == 'google.com';
+    }
+    function staff() { return signedIn() && request.auth.token.email.lower() in financeEmails(); }
+    function profile() { return get(/databases/$(db)/documents/members/$(request.auth.uid)).data; }
+    function before() { return resource.data; }
+    function after() { return request.resource.data; }
+    function changed() { return after().diff(before()).affectedKeys(); }
+
+    function text(v, max) { return v == null || (v is string && v.size() <= max); }
+    function filled(v, max) { return v is string && v.size() > 0 && v.size() <= max; }
+    function day(v) { return v is string && v.matches('^20[0-9]{2}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$'); }
+    function money(v) { return v is number && v > 0 && v < 10000000; }
+    function method(v) { return v in ['upi', 'cash', 'bank']; }
+
+    // ---- people ----
+    match /members/{uid} {
+      function details(p) {
+        return p.full_name is string && p.full_name.size() >= 2 && p.full_name.size() <= 80
+          && p.phone is string && p.phone.matches('^[0-9+ ]{10,16}$')
+          && (p.upi_id == null || (p.upi_id is string && p.upi_id.matches('^[A-Za-z0-9._-]{2,}@[A-Za-z0-9.-]{2,}$') && p.upi_id.size() <= 80));
+      }
+      allow get: if staff() || (signedIn() && request.auth.uid == uid);
+      allow list: if staff();
+      // Anyone may ask to join; only finance can approve
+      allow create: if signedIn() && request.auth.uid == uid && details(after())
+        && after().keys().hasOnly(['full_name', 'phone', 'upi_id', 'email', 'status', 'created_at'])
+        && after().status == 'pending' && after().email == request.auth.token.email && after().created_at == request.time;
+      allow update: if (signedIn() && request.auth.uid == uid && changed().hasOnly(['full_name', 'phone', 'upi_id']) && details(after()))
+        || (staff() && changed().hasOnly(['status']) && after().status in ['pending', 'approved', 'blocked']);
+    }
+
+    // ---- spending ----
+    match /bills/{id} {
+      function valid(b) {
+        let all = ['member_id', 'person_name', 'category', 'travel_kind', 'travel_from', 'travel_to', 'round_trip', 'bill_date', 'amount', 'purpose', 'status', 'bill_via', 'approved_amount', 'filed', 'created_at',
+          'give_by', 'bill_got_on', 'shop', 'bill_no', 'photo_path', 'message', 'paid_on', 'paid_method', 'paid_ref'];
+        return b.keys().hasAll(all) && b.keys().hasOnly(all)
+          && b.person_name is string && b.person_name.size() >= 2 && b.person_name.size() <= 80
+          && kind(b) && day(b.bill_date) && money(b.amount)
+          && text(b.purpose, 300) && text(b.shop, 120) && text(b.bill_no, 60) && text(b.message, 500) && text(b.paid_ref, 60) && text(b.photo_path, 80)
+          && b.give_by in [null, 'whatsapp', 'hand'] && b.bill_via in [null, 'whatsapp', 'hand']
+          && (b.bill_via != 'whatsapp' || b.photo_path != null)
+          && b.filed is bool && b.status in ['new', 'fix', 'rejected', 'verified', 'paid']
+          && (b.status in ['verified', 'paid'] ? collected(b) : b.approved_amount == null)
+          && (b.status != 'paid' || (day(b.paid_on) && method(b.paid_method)));
+      }
+      function kind(b) {
+        return b.round_trip is bool && text(b.travel_from, 80) && text(b.travel_to, 80)
+          && (b.category == 'travel' ? b.travel_kind in ['petrol', 'vehicle', 'bus']
+            : b.category in ['maintenance', 'grocery'] && b.travel_kind == null && b.travel_from == null && b.travel_to == null && !b.round_trip);
+      }
+      // Nothing is approved before its bill is collected, or for more than was reported
+      function collected(b) { return b.bill_via != null && money(b.approved_amount) && b.approved_amount <= b.amount; }
+
+      function mine() { return signedIn() && before().member_id == request.auth.uid; }
+      function stillOpen() { return before().status == 'fix' || (before().status == 'new' && before().bill_via == null); }
+      function said(b) { return filled(b.purpose, 300) && (b.category != 'travel' || (filled(b.travel_from, 80) && filled(b.travel_to, 80))); }
+
+      // Paying and filing touch many bills at once, so they are checked first and cheaply
+      function paying() {
+        return before().filed == false && before().status == 'verified' && after().status == 'paid'
+          && changed().hasOnly(['status', 'paid_on', 'paid_method', 'paid_ref']) && day(after().paid_on) && method(after().paid_method) && text(after().paid_ref, 60);
+      }
+      // "filed" means the bill is on a voucher. It can only go on one, and only once it is paid
+      function filing() { return changed().hasOnly(['filed']) && before().status == 'paid' && after().filed is bool; }
+      function step(a, b) {
+        return a == b || (a == 'new' && b in ['verified', 'fix', 'rejected']) || (a == 'fix' && b in ['new', 'verified', 'rejected'])
+          || (a == 'rejected' && b == 'new') || (a == 'verified' && b == 'new') || (a == 'paid' && b == 'verified');
+      }
+      function editing() {
+        return before().filed == false && after().filed == false && after().created_at == before().created_at
+          && step(before().status, after().status) && valid(after())
+          && (!(before().status in ['verified', 'paid']) || after().status == 'new' || after().amount == before().amount);
+      }
+
+      allow get: if staff() || (signedIn() && (resource == null || before().member_id == request.auth.uid));
+      allow list: if staff() || mine();
+      allow create: if (staff() && valid(after()) && after().status == 'new' && !after().filed && after().created_at == request.time)
+        || (signedIn() && valid(after()) && said(after()) && after().member_id == request.auth.uid
+          && after().status == 'new' && !after().filed && after().bill_via == null && after().photo_path == null && after().message == null && after().paid_on == null
+          && after().created_at == request.time
+          && profile().status == 'approved' && after().person_name == profile().full_name);
+      allow update: if (staff() && (paying() || filing() || editing()))
+        || (mine() && stillOpen() && after().status == 'new' && said(after()) && valid(after())
+          && changed().hasOnly(['category', 'travel_kind', 'travel_from', 'travel_to', 'round_trip', 'bill_date', 'amount', 'purpose', 'give_by', 'status']));
+      allow delete: if mine() && stillOpen() && before().bill_via == null;
+    }
+
+    // ---- bill photos: "<bill id>_<random>.jpg" or ".pdf" ----
+    function ownPhoto(name) {
+      let bill = get(/databases/$(db)/documents/bills/$(name.split('_')[0])).data;
+      return bill.member_id == request.auth.uid && bill.photo_path == name;
+    }
+    match /photos/{name} {
+      allow get: if staff() || (signedIn() && ownPhoto(name));
+      allow create: if staff() && after().keys().hasOnly(['bytes', 'type', 'at']) && after().bytes is bytes && after().type in ['image/jpeg', 'application/pdf'];
+      allow delete: if staff();
+    }
+    match /thumbs/{name} {
+      allow get, delete: if staff();
+      allow create: if staff() && after().keys().hasOnly(['bytes']) && after().bytes is bytes && after().bytes.size() < 20000;
+    }
+
+    // ---- finance only ----
+    match /vouchers/{id} {
+      function made(v) {
+        return v.keys().hasOnly(['voucher_no', 'category', 'voucher_date', 'total', 'status', 'bill_ids', 'claimed_on', 'received_on', 'received_amount', 'received_ref', 'created_at'])
+          && filled(v.voucher_no, 40) && v.category in ['travel', 'maintenance', 'grocery'] && day(v.voucher_date) && money(v.total)
+          && v.bill_ids is list && v.bill_ids.size() > 0 && v.status == 'made' && v.created_at == request.time;
+      }
+      function moved() {
+        return changed().hasOnly(['status', 'claimed_on', 'received_on', 'received_amount', 'received_ref'])
+          && ((before().status == 'made' && after().status == 'claimed' && day(after().claimed_on))
+            || (before().status == 'claimed' && after().status == 'received' && day(after().received_on) && money(after().received_amount) && after().received_amount <= before().total && text(after().received_ref, 60))
+            || (before().status == 'received' && after().status == 'claimed' && after().received_amount == null)
+            || (before().status == 'claimed' && after().status == 'made' && after().claimed_on == null));
+      }
+      allow read: if staff();
+      allow create: if staff() && made(after());
+      allow update: if staff() && moved();
+      allow delete: if staff() && before().status == 'made';
+    }
+    match /income/{id} {
+      allow read: if staff();
+      allow create, update: if staff()
+        && after().keys().hasOnly(['source', 'amount', 'received_on', 'method', 'label', 'giver', 'ref', 'added_by', 'created_at'])
+        && after().source in ['gifts', 'trip', 'event'] && money(after().amount) && day(after().received_on) && method(after().method)
+        && text(after().label, 120) && (after().source == 'gifts' || filled(after().label, 120)) && text(after().giver, 80) && text(after().ref, 60)
+        && (resource == null ? after().created_at == request.time : (after().created_at == before().created_at && after().added_by == before().added_by));
+      allow delete: if staff();
+    }
+    match /notes/{billId} { allow read: if staff(); allow write: if staff() && (request.resource == null || text(after().note, 300)); }
+    // A record of who did what. It can be added to, never changed or removed
+    match /history/{id} {
+      allow read: if staff();
+      allow create: if staff() && after().keys().hasOnly(['bill_ids', 'who', 'uid', 'what', 'at']) && after().uid == request.auth.uid && after().at == request.time && filled(after().what, 300);
+    }
+    match /meta/{id} { allow get: if staff(); }
+  }
+}
