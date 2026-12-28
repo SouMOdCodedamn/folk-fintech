@@ -1,6 +1,5 @@
 plugins { id 'com.android.application' }
 
-def keystore = System.getenv('KEYSTORE_FILE')
 def build = (System.getenv('GITHUB_RUN_NUMBER') ?: '1').toInteger()
 
 android {
@@ -12,22 +11,16 @@ android {
         targetSdk 35
         versionCode build
         versionName "1.0.${build}"
-    }
-    signingConfigs {
-        if (keystore) release {
-            storeFile file(keystore)
-            storePassword System.getenv('KEYSTORE_PASSWORD')
-            keyAlias System.getenv('KEY_ALIAS')
-            keyPassword System.getenv('KEYSTORE_PASSWORD')
-        }
+        // The app tells the site which build it is, so the site can offer a newer one
+        resValue 'string', 'site', "https://soumodcodedamn.github.io/folk-fintech/?app=${build}"
     }
     buildTypes {
         release {
             minifyEnabled false
-            // Without the key the build still installs, but each one counts as a different app to Android
-            signingConfig keystore ? signingConfigs.release : signingConfigs.debug
+            signingConfig signingConfigs.debug // replaced by the app's own key in .github/workflows/android.yml
         }
     }
+    buildFeatures { resValues true }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
 }
 

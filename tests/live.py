@@ -13,7 +13,7 @@ def fake(src, kind, ops=None):
     db['v'] += bool(ops); return db
 def serve(t): return subprocess.Popen(['python3', '-m', 'http.server', '8123', '-d', str(t)], stdout=-3, stderr=-3)
 async def main():
-    t = pathlib.Path(tempfile.mkdtemp()); S = t / 'folk-fintech'; shutil.copytree(R / 'web', S); (S / 'version.json').write_text('{"v":"1"}')
+    t = pathlib.Path(tempfile.mkdtemp()); S = t / 'folk-fintech'; shutil.copytree(R / 'web', S); (S / 'version.json').write_text('{"v":"1","apk":3}')
     (S / 'config.js').write_text("BD.config={firebase:{apiKey:'demo',authDomain:'demo-folk.firebaseapp.com',projectId:'demo-folk',appId:'1'},emulator:true,org:'Folk Fintech',apk:'https://example.com/a.apk'};")
     for f in (S / 'index.html', S / 'finance/index.html'): f.write_text(f.read_text().replace("connect-src 'self'", "connect-src 'self' http://127.0.0.1:9099 http://127.0.0.1:8080").replace("frame-src", "frame-src http://127.0.0.1:9099"))
     if not EMU: shutil.copy(R / 'tests/fake-firebase.js', S / 'assets/vendor/firebase.js')
@@ -36,6 +36,9 @@ async def main():
         await pg.goto(B + 'finance/'); await pg.get_by_role('button', name='Sign in with Google').wait_for(); ok('finance page signed out: sign-in only', await pg.locator('main').count() == 0)
         await pg.goto(B); await pg.evaluate('navigator.serviceWorker.ready'); await pg.wait_for_timeout(500); await pg.reload(); await pg.wait_for_timeout(600); srv.kill(); await asyncio.sleep(.3); before = len(errs)
         await pg.reload(); await pg.wait_for_timeout(500); ok('opens with no connection', await pg.get_by_role('button', name='Sign in with Google').count() == 1); del errs[before:]; srv = serve(t); await asyncio.sleep(1)
+
+        await pg.goto(B + '?app=2'); await pg.get_by_text('A new Android app is ready').wait_for(); ok('older Android app is offered the new file', await pg.get_by_role('link', name='Install').get_attribute('href') == 'https://example.com/a.apk')
+        await pg.get_by_role('button', name='Later').click(); await pg.reload(); await pg.wait_for_timeout(600); ok('"Later" is respected', await pg.locator('.update').count() == 0); await pg.goto(B + '?app=3'); await pg.wait_for_timeout(600); ok('newest Android app is left alone', await pg.locator('.update').count() == 0)
 
         # a new member asks to join
         m = await ctx(); await m.goto(B); await m.get_by_role('button', name='Sign in with Google').wait_for(); await login(m, 'asha', 'asha@example.com', 'Asha Rao'); await m.locator('#p-phone').wait_for(); ok('name comes from Google', await m.locator('#p-name').input_value() == 'Asha Rao')
@@ -80,7 +83,7 @@ async def main():
         await f.get_by_role('button', name='My spending').click(); await f.locator('#p-phone').wait_for(); await f.goto(B); await f.locator('.steps').wait_for(); ok('finance can open the member side and come back', True)
         await f.evaluate('()=>{window.print=()=>{window._p=(window._p||0)+1}}'); await f.locator('[data-tab=reports]').click(); await f.get_by_role('button', name='Print or save as PDF').click(); await f.wait_for_timeout(700); await f.pdf(path='/tmp/report.pdf', format='A4'); ok('report prints', 'Money with finance' in await f.locator('#print').text_content() and await f.evaluate('window._p') == 1)
         await f.locator('[data-tab=bills]').click(); await f.locator('[data-tab=vouchers]').click(); await f.locator('[data-voucher]').click(); await f.get_by_role('button', name='Print the bill photos').click(); await f.wait_for_timeout(700); await f.pdf(path='/tmp/photos.pdf', format='A4'); ok('bill photos print', await f.locator('#print img').count() == 1 and await f.evaluate('window._p') == 2)
-        await m.goto(B); await m.get_by_text('What you spent').wait_for(); await m.wait_for_timeout(400); ok('no update bar when current', await m.locator('.update').count() == 0); src = S / 'assets/member.js'; src.write_text(src.read_text().replace('What you spent', 'New screen title')); (S / 'version.json').write_text('{"v":"2"}'); await m.evaluate("document.dispatchEvent(new Event('visibilitychange'))"); await m.locator('.update').wait_for()
+        await m.goto(B); await m.get_by_text('What you spent').wait_for(); await m.wait_for_timeout(400); ok('no update bar when current', await m.locator('.update').count() == 0); src = S / 'assets/member.js'; src.write_text(src.read_text().replace('What you spent', 'New screen title')); (S / 'version.json').write_text('{"v":"2","apk":3}'); await m.evaluate("document.dispatchEvent(new Event('visibilitychange'))"); await m.locator('.update').wait_for()
         await m.get_by_role('button', name='Update').click(); await m.get_by_text('New screen title').wait_for(); ok('update button brings the new version, no download', await m.locator('.update').count() == 0)
         await m.locator('[data-me]').click(); await m.get_by_role('button', name='Sign out').click(); await m.get_by_role('button', name='Sign in with Google').wait_for(); ok('sign out', True); await b.close()
     srv.kill(); shutil.rmtree(t); bad = [e for e in errs if 'gstatic' not in e and 'ERR_FAILED' not in e and not (EMU and re.search('403|400', e))]; ok('no errors, nothing blocked by the security policy ' + str(bad[:3]), not bad); print(sum(res), 'of', len(res), 'passed'); assert all(res)

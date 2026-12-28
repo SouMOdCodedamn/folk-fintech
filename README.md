@@ -13,7 +13,7 @@ Keeps a community's spending straight: members report what they spent, finance c
 
 - `web/` is plain HTML, CSS and JavaScript with no build step. `figures.js` works out every total from dated entries, so nothing is stored twice.
 - Firebase holds the data: Google sign-in and Firestore, on the free Spark plan. Bill photos are shrunk and kept in Firestore too, because Firebase's file storage needs the paid plan.
-- `android/` is a small Android project that opens the website full screen, so the app is always the same version as the site: install the APK once, and every later change arrives inside the app (`update.js` offers it if the app is open). It also adds "Share to Folk Fintech" for bill photos in WhatsApp. GitHub builds it and opens it on a virtual phone; the signed file is `web/folk-fintech.apk`, and its signing key is kept off GitHub.
+- `android/` is a small Android project that opens the website full screen, so the app is always the same version as the site: install the APK once, and every later change arrives inside the app (`update.js` offers it if the app is open). It also adds "Share to Folk Fintech" for bill photos in WhatsApp. GitHub builds it and opens it on a virtual phone; with the two signing secrets set, it also signs the file, adds a release and offers it inside the app.
 - `.github/workflows/` runs the checks, publishes the site, builds the APK and tries it on a virtual phone.
 
 ## Security
