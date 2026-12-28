@@ -1,0 +1,32 @@
+12-28 15:38:07.798  1612  3141 W AiAiAutofill: java.lang.SecurityException: caller is not user's Augmented Autofill Service
+12-28 15:38:10.456  1612  3141 W AiAiAutofill: java.lang.SecurityException: caller is not user's Augmented Autofill Service
+12-28 15:38:11.360  3020  3020 D TWALauncherActivity: Using URL from Manifest (https://soumodcodedamn.github.io/folk-fintech/?app=7).
+12-28 15:38:11.464  3020  3020 D TWAProviderPicker: Found TWA provider, finishing search: com.android.chrome
+12-28 15:38:28.307  5391  5391 I AndroidRuntime: VM exiting with result code 0, cleanup skipped.
+12-28 15:38:31.671  5479  5479 D TWALauncherActivity: Using URL from Manifest (https://soumodcodedamn.github.io/folk-fintech/?app=7).
+12-28 15:38:31.673  5479  5479 D TWAProviderPicker: Found TWA provider, finishing search: com.android.chrome
+12-28 15:38:32.400   520  2145 W WifiService: Permission violation - getConfiguredNetworks not allowed for uid=10118, packageName=com.google.android.settings.intelligence, reason=java.lang.SecurityException: UID 10118 has no location permission
+12-28 15:38:36.017  5521  5521 W TWAConnectionPool: No TWA candidates for https://soumodcodedamn.github.io/folk-fintech/finance/ have been registered.
+12-28 15:38:36.023  5521  5521 W cr_TWAClient: Failed to connect to TWA to execute command
+12-28 15:38:36.023  5521  5521 W cr_TWAClient: java.util.concurrent.ExecutionException: java.lang.IllegalArgumentException: No service exists for scope
+12-28 15:38:36.023  5521  5521 W cr_TWAClient: 	at M0.c(chromium-TrichromeChromeGoogle6432.aab-stable-567263637:21)
+12-28 15:38:36.023  5521  5521 W cr_TWAClient: 	at M0.get(chromium-TrichromeChromeGoogle6432.aab-stable-567263637:115)
+12-28 15:38:36.023  5521  5521 W cr_TWAClient: 	at Ky3.run(chromium-TrichromeChromeGoogle6432.aab-stable-567263637:9)
+12-28 15:38:36.023  5521  5521 W cr_TWAClient: 	at android.os.MessageQueue.nativePollOnce(Native Method)
+12-28 15:38:36.023  5521  5521 W cr_TWAClient: 	at android.os.MessageQueue.next(MessageQueue.java:335)
+12-28 15:38:36.023  5521  5521 W cr_TWAClient: 	at android.os.Looper.loopOnce(Looper.java:162)
+12-28 15:38:36.023  5521  5521 W cr_TWAClient: 	at android.os.Looper.loop(Looper.java:294)
+12-28 15:38:36.023  5521  5521 W cr_TWAClient: 	at android.app.ActivityThread.main(ActivityThread.java:8177)
+12-28 15:38:36.023  5521  5521 W cr_TWAClient: 	at java.lang.reflect.Method.invoke(Native Method)
+12-28 15:38:36.023  5521  5521 W cr_TWAClient: 	at com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run(RuntimeInit.java:552)
+12-28 15:38:36.023  5521  5521 W cr_TWAClient: 	at com.android.internal.os.ZygoteInit.main(ZygoteInit.java:971)
+12-28 15:38:36.023  5521  5521 W cr_TWAClient: Caused by: java.lang.IllegalArgumentException: No service exists for scope
+12-28 15:38:36.023  5521  5521 W cr_TWAClient: 	at Iy3.a(chromium-TrichromeChromeGoogle6432.aab-stable-567263637:67)
+12-28 15:38:36.023  5521  5521 W cr_TWAClient: 	at ud1.a(chromium-TrichromeChromeGoogle6432.aab-stable-567263637:320)
+12-28 15:38:36.023  5521  5521 W cr_TWAClient: 	at Ny3.run(chromium-TrichromeChromeGoogle6432.aab-stable-567263637:28)
+12-28 15:38:36.023  5521  5521 W cr_TWAClient: 	at N50.a(chromium-TrichromeChromeGoogle6432.aab-stable-567263637:29)
+12-28 15:38:36.023  5521  5521 W cr_TWAClient: 	at N50.b(chromium-TrichromeChromeGoogle6432.aab-stable-567263637:33)
+12-28 15:38:36.023  5521  5521 W cr_TWAClient: 	at L50.v0(chromium-TrichromeChromeGoogle6432.aab-stable-567263637:18)
+12-28 15:38:36.023  5521  5521 W cr_TWAClient: 	at ah3.didFinishNavigationInPrimaryMainFrame(chromium-TrichromeChromeGoogle6432.aab-stable-567263637:23)
+12-28 15:38:36.023  5521  5521 W cr_TWAClient: 	at org.chromium.content.browser.webcontents.WebContentsObserverProxy.didFinishNavigationInPrimaryMainFrame(chromium-TrichromeChromeGoogle6432.aab-stable-567263637:25)
+12-28 15:38:36.023  5521  5521 W cr_TWAClient: 	... 8 more

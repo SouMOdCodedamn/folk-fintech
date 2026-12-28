@@ -1,0 +1,4 @@
+    topResumedActivity=ActivityRecord{31c08df u0 com.android.chrome/org.chromium.chrome.browser.customtabs.TranslucentCustomTabActivity t8}
+    topResumedActivity=ActivityRecord{31c08df u0 com.android.chrome/org.chromium.chrome.browser.customtabs.TranslucentCustomTabActivity t8}
+    topResumedActivity=ActivityRecord{31c08df u0 com.android.chrome/org.chromium.chrome.browser.customtabs.TranslucentCustomTabActivity t8}
+    topResumedActivity=ActivityRecord{3afb28e u0 com.android.chrome/org.chromium.chrome.browser.customtabs.TranslucentCustomTabActivity t11}
