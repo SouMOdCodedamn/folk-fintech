@@ -1,0 +1,31 @@
+name: Checks
+on:
+  push: { branches: [main] }
+  pull_request:
+permissions: { contents: read }
+jobs:
+  rules:
+    name: Who can see and do what
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env: { POSTGRES_PASSWORD: test }
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v7
+      - name: Act as a stranger, two members and finance
+        env: { PGHOST: localhost, PGUSER: postgres, PGPASSWORD: test }
+        run: |
+          psql -v ON_ERROR_STOP=1 -q -t -A -f tests/rules_test.sql | tee result.txt
+          grep -q ' 0 failed' result.txt
+  screens:
+    name: The whole journey on a phone screen
+    runs-on: ubuntu-latest
+    env: { TZ: Asia/Kolkata }
+    steps:
+      - uses: actions/checkout@v7
+      - run: pip install playwright && python3 preview/build.py
+      - run: python3 tests/walk.py
+      - run: python3 tests/live.py

@@ -1,0 +1,10 @@
+{
+  "id": "/folk-fintech/", "name": "Folk Fintech", "short_name": "Folk Fintech", "description": "Report spending, get paid back, keep the accounts.",
+  "start_url": "./", "scope": "./", "display": "standalone", "background_color": "#a5111b", "theme_color": "#a5111b",
+  "icons": [
+    { "src": "assets/icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "assets/icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "assets/icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "share_target": { "action": "finance/share", "method": "POST", "enctype": "multipart/form-data", "params": { "files": [{ "name": "photo", "accept": ["image/*", "application/pdf"] }] } }
+}

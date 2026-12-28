@@ -1,0 +1,34 @@
+plugins { id 'com.android.application' }
+
+def keystore = System.getenv('KEYSTORE_FILE')
+def build = (System.getenv('GITHUB_RUN_NUMBER') ?: '1').toInteger()
+
+android {
+    namespace 'io.github.soumodcodedamn.folkfintech'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'io.github.soumodcodedamn.folkfintech'
+        minSdk 23
+        targetSdk 35
+        versionCode build
+        versionName "1.0.${build}"
+    }
+    signingConfigs {
+        if (keystore) release {
+            storeFile file(keystore)
+            storePassword System.getenv('KEYSTORE_PASSWORD')
+            keyAlias System.getenv('KEY_ALIAS')
+            keyPassword System.getenv('KEYSTORE_PASSWORD')
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            // Without the key the build still installs, but each one counts as a different app to Android
+            signingConfig keystore ? signingConfigs.release : signingConfigs.debug
+        }
+    }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+}
+
+dependencies { implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.5.0' }
