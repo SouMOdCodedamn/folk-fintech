@@ -34,6 +34,10 @@ async def main():
         # nobody signed in
         pg = await ctx('Mozilla/5.0 (Linux; Android 15) Chrome/140 Mobile'); await pg.goto(B); await pg.get_by_role('button', name='Sign in with Google').wait_for(); ok('signed out: sign-in only, app offered on Android', await pg.get_by_role('link', name='Get the Android app').count() == 1 and await pg.locator('main').count() == 0)
         await pg.goto(B + 'finance/'); await pg.get_by_role('button', name='Sign in with Google').wait_for(); ok('finance page signed out: sign-in only', await pg.locator('main').count() == 0)
+        # a bill shared while signed out must still be there after signing in, even if the page reloads on the way
+        s = await ctx(); await s.goto(B + 'finance/'); await s.evaluate('navigator.serviceWorker.ready'); await s.wait_for_timeout(500); await s.evaluate("async()=>{const x=new FormData();x.append('photo',new File([await (await fetch('../assets/icons/icon-512.png')).blob()],'b.png',{type:'image/png'}));await fetch('share',{method:'POST',body:x})}")
+        kept = "async()=>!!(await (await caches.open('shared')).match(new URL('../shared-bill',location.href).href))"
+        await s.goto(B + 'finance/'); await s.reload(); await s.get_by_role('button', name='Sign in with Google').wait_for(); ok('shared photo waits through sign-in', await s.evaluate(kept)); await s.context.close()
         await pg.goto(B); await pg.evaluate('navigator.serviceWorker.ready'); await pg.wait_for_timeout(500); await pg.reload(); await pg.wait_for_timeout(600); srv.kill(); await asyncio.sleep(.3); before = len(errs)
         await pg.reload(); await pg.wait_for_timeout(500); ok('opens with no connection', await pg.get_by_role('button', name='Sign in with Google').count() == 1); del errs[before:]; srv = serve(t); await asyncio.sleep(1)
 
@@ -61,7 +65,7 @@ async def main():
 
         # the bill photo is shared from WhatsApp
         await f.evaluate('navigator.serviceWorker.ready'); await f.wait_for_timeout(300); await f.evaluate("async()=>{const x=new FormData();x.append('photo',new File([await (await fetch('../assets/icons/icon-512.png')).blob()],'b.png',{type:'image/png'}));await fetch('share',{method:'POST',body:x})}")
-        await f.goto(B + 'finance/'); E = f.locator('dialog'); await f.get_by_text('Whose bill is this?').wait_for(); await E.locator('.item', has_text='Fuel').locator('button').click(); ok('shared photo is attached to the chosen report', await E.locator('[data-preview] img').count() == 1)
+        await f.goto(B + 'finance/'); E = f.locator('dialog'); await f.get_by_text('Whose bill is this?').wait_for(); await E.locator('.item', has_text='Fuel').locator('button').click(); ok('shared photo is attached to the chosen report', await E.locator('[data-preview] img').count() == 1); ok('and is not offered twice', not await f.evaluate(kept))
         await E.get_by_role('button', name='Bill received').click(); await E.get_by_role('button', name='Approve').wait_for(); await E.locator('.photo img').wait_for(); ok('photo saved and shown', True); await E.locator('[name=amount]').fill('480'); await E.get_by_role('button', name='Approve').click(); await E.wait_for(state='detached')
         await f.locator('[data-step=pay]').click(); await f.get_by_role('button', name='Mark as paid').click(); await E.locator('[name=ref]').fill('UTR9'); await E.get_by_role('button', name='Save payment').click(); await E.wait_for(state='detached')
         await f.locator('[data-step=voucher]').click(); await f.locator('img.thumb').first.wait_for(); ok('small picture shows in the list', True); await f.get_by_role('button', name='Write travel voucher').click(); await E.locator('[name=no]').fill('BK/41'); await E.get_by_role('button', name='Save voucher').click(); await E.get_by_role('button', name='Mark as claimed').click(); await E.wait_for(state='detached')

@@ -25,7 +25,7 @@ BD.finance = async (root, api, opt = {}) => {
     if (!me) return gate('Folk Fintech', 'Finance side, for the finance team only.', html`<button class="btn go" data-in>Sign in with Google</button>`);
     if (!me.staff) return gate('Not a finance account', 'You are signed in as ' + me.email + ', which is not on the finance team.', html`${opt.toMember ? html`<button class="btn go" data-mine>Go to the member side</button>` : ''}<button class="btn plain" data-out>Use another account</button>`);
     await load();
-    if (opt.sharedFile) { const f = opt.sharedFile; opt.sharedFile = null; arrived(f); }
+    if (opt.sharedFile) { const f = opt.sharedFile; opt.sharedFile = null; opt.sharedTaken?.(); arrived(f); }
   }
   async function load() { ({ bills, vouchers, members, income } = await api.everything()); draw(); }
 
