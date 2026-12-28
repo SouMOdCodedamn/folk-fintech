@@ -13,13 +13,19 @@ BD.member = async (root, api, opt = {}) => {
     <p class="err"></p><button class="btn go">Save</button></form>`;
   const saveProfile = f => api.rpc('save_profile', { p_name: f.name, p_phone: f.phone, p_upi: f.upi });
 
+  // Every screen that stops someone says which account is in use and gives a way on
+  const who = () => html`${me.staff && opt.toFinance ? html`<button class="btn go" data-fin>Go to the finance side</button>` : ''}<p>Signed in as ${me.email}</p><button class="btn plain" data-out>Use another account</button>`;
+  // After signing out or in, finance people land on the finance side again, not on their own spending
+  const front = () => { if (opt.own) { opt.own = false; history.replaceState(null, '', location.pathname); } };
+
   async function start() {
     me = await api.session();
     if (!me) return gate('Folk Fintech', 'Report what you spent and see when the money comes back to you.', html`<button class="btn go" data-in>Sign in with Google</button>${api.apk ? html`<a class="btn plain" href="${api.apk}">Get the Android app</a>` : ''}`);
     if (me.staff && !opt.own && opt.toFinance) return opt.toFinance();
-    if (!me.profile) return gate('Tell us who you are', 'The finance team will check this once before you can report spending.', profileForm({}));
-    if (me.profile.status === 'pending') return gate('Almost there', 'The finance team has your details. You can start once they approve you.', html`<button class="btn go" data-again>Check again</button><button class="btn plain" data-out>Sign out</button>`);
-    if (me.profile.status === 'blocked') return gate('Account closed', 'This account can no longer report spending. Speak to the finance team if that looks wrong.', html`<button class="btn plain" data-out>Sign out</button>`);
+    if (!me.profile) return gate('Tell us who you are', me.staff ? 'This is for reporting your own spending, like any member.' : 'The finance team will check this once before you can report spending.', html`${profileForm({})}${who()}`);
+    if (me.staff && me.profile.status === 'pending') { await api.rpc('fin_member', { p_id: me.id, p_status: 'approved' }); me.profile.status = 'approved'; } // finance has no one to wait for
+    if (me.profile.status === 'pending') return gate('Almost there', 'The finance team has your details. You can start once they approve you.', html`<button class="btn go" data-again>Check again</button>${who()}`);
+    if (me.profile.status === 'blocked') return gate('Account closed', 'This account can no longer report spending. Speak to the finance team if that looks wrong.', who());
     await load();
   }
   async function load() { bills = await api.myBills(me.id); draw(); }
@@ -71,15 +77,15 @@ BD.member = async (root, api, opt = {}) => {
   root.addEventListener('submit', e => { if (e.target.id === 'profile') { e.preventDefault(); const v = val(e.target); run(e.target, async () => { await saveProfile(v); await start(); }); } });
   root.addEventListener('click', e => {
     const t = e.target.closest('button'); if (!t) return;
-    if ('in' in t.dataset) run(root, async () => { await api.signIn(); await start(); });
+    if ('in' in t.dataset) run(root, async () => { await api.signIn(); front(); await start(); });
     else if ('again' in t.dataset) run(root, start);
-    else if ('out' in t.dataset) run(root, async () => { await api.signOut(); await start(); });
+    else if ('out' in t.dataset) run(root, async () => { await api.signOut(); front(); await start(); });
     else if ('fin' in t.dataset) opt.toFinance();
     else if ('add' in t.dataset) edit();
     else if (t.dataset.bill) view(bills.find(b => b.id === t.dataset.bill));
     else if ('me' in t.dataset) sheet('Your details', html`${profileForm(me.profile)}${api.apk ? html`<a class="btn" href="${api.apk}">Get the Android app</a>` : ''}<button class="btn" data-bye>Sign out</button>`, d => {
       d.querySelector('form').addEventListener('submit', ev => { ev.preventDefault(); const v = val(ev.target); run(d, async () => { await saveProfile(v); me = await api.session(); d.close(); draw(); toast('Saved'); }); });
-      d.querySelector('[data-bye]').addEventListener('click', () => run(d, async () => { await api.signOut(); d.close(); await start(); }));
+      d.querySelector('[data-bye]').addEventListener('click', () => run(d, async () => { await api.signOut(); d.close(); front(); await start(); }));
     });
   });
   const refresh = () => { if (!document.hidden && me?.profile?.status === 'approved' && !document.querySelector('dialog[open]') && root.isConnected) load().catch(() => {}); };

@@ -27,8 +27,9 @@ async def main():
             pg = await c.new_page(); pg.on('pageerror', lambda e: errs.append(str(e))); pg.on('console', lambda m: m.type == 'error' and errs.append(m.text)); return pg
         async def login(pg, uid, email, name, staff=False):
             u = {'uid': uid, 'email': email, 'displayName': name, 'staff': staff}
-            if EMU: await pg.evaluate("c=>firebase.auth().signInWithCredential(firebase.auth.GoogleAuthProvider.credential(c)).then(()=>1)", json.dumps({'sub': uid, 'email': email, 'email_verified': True, 'name': name})); await pg.goto(B)
-            else: await pg.evaluate('u=>{window.__next=u}', u); await pg.get_by_role('button', name='Sign in with Google').click()
+            if EMU: await pg.evaluate("c=>{firebase.auth().signInWithPopup=()=>firebase.auth().signInWithCredential(firebase.auth.GoogleAuthProvider.credential(c))}", json.dumps({'sub': uid, 'email': email, 'email_verified': True, 'name': name}))
+            else: await pg.evaluate('u=>{window.__next=u}', u)
+            await pg.get_by_role('button', name='Sign in with Google').click()
         async def raw(pg, code): return await pg.evaluate("async()=>{try{await (" + code + ");return 'allowed'}catch(e){return e.code||String(e)}}")
 
         # nobody signed in
@@ -48,6 +49,19 @@ async def main():
         m = await ctx(); await m.goto(B); await m.get_by_role('button', name='Sign in with Google').wait_for(); await login(m, 'asha', 'asha@example.com', 'Asha Rao'); await m.locator('#p-phone').wait_for(); ok('name comes from Google', await m.locator('#p-name').input_value() == 'Asha Rao')
         await m.locator('#p-phone').fill('9000055501'); await m.locator('#p-upi').fill('asha@upi'); await m.get_by_role('button', name='Save').click(); await m.get_by_text('Almost there').wait_for(); ok('new member waits for approval', True)
         f = await ctx(); await f.goto(B); await f.get_by_role('button', name='Sign in with Google').wait_for(); await login(f, 'fin', 'finance@example.com', 'Finance One', True); await f.locator('.steps').wait_for(); ok('finance person is taken to finance', f.url.endswith('/finance/'))
+
+        # finance opens their own spending: they must always find the way back, and never wait for themselves
+        await f.get_by_role('button', name='My spending').click(); await f.locator('#p-phone').wait_for(); os.environ.get('SHOT') and await f.screenshot(path=os.environ['SHOT'], full_page=True); ok('own spending asks for details, names the account and offers the way back', await f.get_by_text('Signed in as finance@example.com').count() == 1 and await f.get_by_role('button', name='Go to the finance side').count() == 1)
+        await f.locator('#p-phone').fill('9000055502'); await f.get_by_role('button', name='Save').click(); await f.get_by_role('button', name='Report spending').wait_for(); ok('finance does not wait for its own approval', '?me' in f.url)
+        await f.locator('[data-me]').click(); await f.get_by_role('button', name='Sign out').click(); await f.get_by_role('button', name='Sign in with Google').wait_for(); await login(f, 'fin', 'finance@example.com', 'Finance One', True); await f.locator('.steps').wait_for(); ok('signing in again leads to finance, not to own spending', f.url.endswith('/finance/'))
+
+        # the same finance person on a slow phone, many times: always the finance side
+        s = await ctx('Mozilla/5.0 (Linux; Android 15) Chrome/140 Mobile'); net = await s.context.new_cdp_session(s); await net.send('Network.enable'); await net.send('Network.emulateNetworkConditions', {'offline': False, 'latency': 300, 'downloadThroughput': 200000, 'uploadThroughput': 100000}); right = 0
+        for _ in range(8 if EMU else 2):
+            await s.goto(B + '?app=7'); await s.get_by_role('button', name='Sign in with Google').wait_for(); await login(s, 'fin', 'finance@example.com', 'Finance One', True)
+            await s.locator('.steps, #p-phone, .err:not(:empty)').first.wait_for(); right += s.url.endswith('/finance/'); await s.get_by_role('button', name='Sign out').click(); await s.get_by_role('button', name='Sign in with Google').wait_for()
+        ok(f'slow phone lands on finance every time ({right})', right == (8 if EMU else 2)); await s.context.close()
+
         await f.locator('[data-tab=people]').click(); await f.get_by_role('button', name='Approve', exact=True).click(); await f.get_by_text('Asking to join').wait_for(state='detached'); ok('finance approves the member', True); await f.locator('[data-tab=work]').click()
 
         # member reports two things; finance sees them arrive without touching anything
@@ -84,7 +98,7 @@ async def main():
         if EMU: bid = await f.locator('[data-bill]', has_text='Fuel').first.get_attribute('data-bill'); ok('another member cannot open her bill', await raw(o, f"firebase.firestore().doc('bills/{bid}').get()") == 'permission-denied')
 
         # switching sides, printing, updating
-        await f.get_by_role('button', name='My spending').click(); await f.locator('#p-phone').wait_for(); await f.goto(B); await f.locator('.steps').wait_for(); ok('finance can open the member side and come back', True)
+        await f.get_by_role('button', name='My spending').click(); await f.get_by_role('button', name='Report spending').wait_for(); await f.locator('[data-fin]').click(); await f.locator('.steps').wait_for(); ok('finance can open the member side and come back', True)
         await f.evaluate('()=>{window.print=()=>{window._p=(window._p||0)+1}}'); await f.locator('[data-tab=reports]').click(); await f.get_by_role('button', name='Print or save as PDF').click(); await f.wait_for_timeout(700); await f.pdf(path='/tmp/report.pdf', format='A4'); ok('report prints', 'Money with finance' in await f.locator('#print').text_content() and await f.evaluate('window._p') == 1)
         await f.locator('[data-tab=bills]').click(); await f.locator('[data-tab=vouchers]').click(); await f.locator('[data-voucher]').click(); await f.get_by_role('button', name='Print the bill photos').click(); await f.wait_for_timeout(700); await f.pdf(path='/tmp/photos.pdf', format='A4'); ok('bill photos print', await f.locator('#print img').count() == 1 and await f.evaluate('window._p') == 2)
         await m.goto(B); await m.get_by_text('What you spent').wait_for(); await m.wait_for_timeout(400); ok('no update bar when current', await m.locator('.update').count() == 0); src = S / 'assets/member.js'; src.write_text(src.read_text().replace('What you spent', 'New screen title')); (S / 'version.json').write_text('{"v":"2","apk":3}'); await m.evaluate("document.dispatchEvent(new Event('visibilitychange'))"); await m.locator('.update').wait_for()
