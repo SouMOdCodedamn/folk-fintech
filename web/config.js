@@ -3,5 +3,5 @@
 BD.config = {
   firebase: { apiKey: '', authDomain: '', projectId: '', appId: '' },
   org: 'Folk Fintech',
-  apk: 'https://github.com/SouMOdCodedamn/folk-fintech/releases/latest/download/folk-fintech.apk',
+  apk: '', // filled in once the Android app has its first release
 };

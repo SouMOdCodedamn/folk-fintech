@@ -31,5 +31,6 @@ jobs:
       - uses: actions/upload-artifact@v7
         with: { name: folk-fintech-apk, path: folk-fintech.apk }
       - name: Put it on the releases page
+        if: env.KEYSTORE_FILE != ''   # only a build with the permanent key can be updated later
         env: { GH_TOKEN: '${{ github.token }}' }
         run: gh release create "app-${{ github.run_number }}" folk-fintech.apk --title "Folk Fintech for Android, build ${{ github.run_number }}" --notes "Open this page on your phone, download folk-fintech.apk and tap it to install."

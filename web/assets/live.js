@@ -1,6 +1,7 @@
 // Talks to Firebase. The settings in config.js are public by design: what a person can read or do
 // is decided by firebase/firestore.rules on Google's side, not by this file.
 BD.live = cfg => {
+  if (!cfg.firebase.projectId) { document.getElementById('app').innerHTML = BD.html`<div class="gate"><div><h1>Folk Fintech</h1><p>This app is being set up. Please come back soon.</p></div></div>`; throw new Error('config.js has no Firebase settings yet'); }
   firebase.initializeApp(cfg.firebase);
   const auth = firebase.auth(), db = firebase.firestore(), { FieldValue, Blob: Bytes } = firebase.firestore;
   if (cfg.emulator) { auth.useEmulator('http://127.0.0.1:9099', { disableWarnings: true }); db.useEmulator('127.0.0.1', 8080); }
